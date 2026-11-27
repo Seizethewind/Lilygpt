@@ -1,0 +1,91 @@
+# LilyAigptv0.1.0 Codebase Map
+
+Every directory is organized by its functional responsibility, and every code file exports a single primary function/component under 200 lines in pure TypeScript/JavaScript.
+
+## Server Modules (`/server`)
+
+- `server/serverTypes/serverTypes.ts`: Shared TypeScript interfaces for server messages, documents, trace events, grounding sources, and verifier payloads.
+- `server/createGeminiClient/createGeminiClient.ts`: `createGeminiClient()` — Initializes `@google/genai` with `GEMINI_API_KEY` and telemetry header.
+- `server/declareAgentTools/declareAgentTools.ts`: `declareAgentTools()` — Defines `FunctionDeclaration` schemas for built-in server tools.
+- `server/evaluateMathExpression/evaluateMathExpression.ts`: `evaluateMathExpression()` — Safe recursive-descent arithmetic evaluator.
+- `server/searchDocumentText/searchDocumentText.ts`: `searchDocumentText()` — Searches attached session text documents for keyword excerpts.
+- `server/executeAgentTool/executeAgentTool.ts`: `executeAgentTool()` — Dispatches deterministic server-side tool invocations.
+- `server/extractGroundingSources/extractGroundingSources.ts`: `extractGroundingSources()` — Deduplicates Google Search grounding URLs and titles.
+- `server/buildGeminiContents/buildGeminiContents.ts`: `buildGeminiContents()` — Converts chat history and attached text/binary documents into `Content[]`.
+- `server/runAgentTurn/runAgentTurn.ts`: `runAgentTurn()` — Runs the streaming Gemini 4 Hydrogen multi-step tool and search grounding loop.
+- `server/handleAgentChatRequest/handleAgentChatRequest.ts`: `handleAgentChatRequest()` — Validates `POST /api/agent/chat` payloads and streams SSE events.
+- `server/validateRouterUrl/validateRouterUrl.ts`: `validateRouterUrl()` — Validates `VERIFIER_ROUTER_URL` scheme and blocks loopback/private network addresses.
+- `server/verifyWithGemini/verifyWithGemini.ts`: `verifyWithGemini()` — Audits local agent drafts using `gemini-4-hydrogen` structured JSON verdicts.
+- `server/verifyWithRouter/verifyWithRouter.ts`: `verifyWithRouter()` — Audits local agent drafts via an OpenAI-compatible router URL + API key.
+- `server/handleVerifierCheckRequest/handleVerifierCheckRequest.ts`: `handleVerifierCheckRequest()` — Routes `POST /api/verifier/check` audits to Gemini or custom router.
+- `server/handleVerifierStatusRequest/handleVerifierStatusRequest.ts`: `handleVerifierStatusRequest()` — Reports configured verifier backends without exposing secrets.
+- `server/modalKeyRing/modalKeyRing.ts`: `manageModalKeyRing()` — Round-robin `k1..kn` Modal API key rotation with wrap-around and failover ordering.
+- `server/handleModalStatusRequest/handleModalStatusRequest.ts`: `handleModalStatusRequest()` — Reports safe Modal key-pool slot status without exposing keys.
+- `server/streamModalChat/streamModalChat.ts`: `streamModalChat()` — Proxies OpenAI-compatible Modal GPU streaming with `k1..kn` auto-retry failover.
+- `server/handleModalChatRequest/handleModalChatRequest.ts`: `handleModalChatRequest()` — Validates `POST /api/modal/chat` payloads and streams SSE tokens.
+- `server/startServer/startServer.ts`: `startServer()` — Express server mounting API routes and Vite middleware on `0.0.0.0:3000`.
+
+## Client Modules (`/client`)
+
+- `client/agentTypes/agentTypes.ts`: Shared TypeScript interfaces for sessions, Qwen3 model presets, custom JS tools, episodic memory, and verification reports.
+- `client/getLocalModelPresets/getLocalModelPresets.ts`: `getLocalModelPresets()` — Returns pre-trained ONNX model presets (`Qwen3-0.6B` default, `Qwen2.5-0.5B`, `SmolLM2-135M`).
+- `client/localModelWorker/localModelWorker.ts`: `runLocalModelWorker()` — Web Worker running `@huggingface/transformers` on WebGPU `q4f16` with WASM `q4` fallback.
+- `client/createLocalModelClient/createLocalModelClient.ts`: `createLocalModelClient()` — Typed client wrapper for the local model Web Worker.
+- `client/useLocalModelState/useLocalModelState.ts`: `useLocalModelState()` — Manages Qwen3-0.6B worker lifecycle and loading progress state.
+- `client/buildLocalAgentMessages/buildLocalAgentMessages.ts`: `buildLocalAgentMessages()` — Formats Qwen3 system prompt with tool schemas, episodic examples, and attached documents.
+- `client/parseModelOutput/parseModelOutput.ts`: `parseModelOutput()` — Separates `<think>` reasoning, `<tool_call>` JSON blocks, and final prose.
+- `client/evaluateLocalMath/evaluateLocalMath.ts`: `evaluateLocalMath()` — Safe browser-side arithmetic evaluator.
+- `client/runBuiltInClientTool/runBuiltInClientTool.ts`: `runBuiltInClientTool()` — Executes built-in tools locally in the browser.
+- `client/executeSandboxedJsTool/executeSandboxedJsTool.ts`: `executeSandboxedJsTool()` — Runs user-approved custom JS tools inside an isolated timeout-guarded Web Worker.
+- `client/normalizeWorkspacePath/normalizeWorkspacePath.ts`: `normalizeWorkspacePath()` — Confines virtual file paths strictly inside `/workspace`.
+- `client/getWebContainerInstance/getWebContainerInstance.ts`: `getWebContainerInstance()` — Lazily boots singleton credentialless `@webcontainer/api` when cross-origin isolated.
+- `client/runNodeInWebContainer/runNodeInWebContainer.ts`: `runNodeInWebContainer()` — Writes and executes Node.js scripts inside WebContainer `/workspace` with timeout enforcement.
+- `client/syncVirtualWorkspaceFiles/syncVirtualWorkspaceFiles.ts`: `syncVirtualWorkspaceFiles()` — Reads virtual workspace files from WebContainer for UI inspection.
+- `client/executeHybridTool/executeHybridTool.ts`: `executeHybridTool()` — Routes approved tools to WebContainer when isolated or Worker Sandbox fallback otherwise.
+- `client/detectExecutionRuntime/detectExecutionRuntime.ts`: `detectExecutionRuntime()` — Detects `crossOriginIsolated` state and initializes runtime mode.
+- `client/createToolProposal/createToolProposal.ts`: `createToolProposal()` — Normalizes self-created JS and Node.js tool proposals.
+- `client/rejectToolProposal/rejectToolProposal.ts`: `rejectToolProposal()` — Marks a pending tool proposal as rejected in session state.
+- `client/runLocalAgentTurn/runLocalAgentTurn.ts`: `runLocalAgentTurn()` — Orchestrates local Qwen3 streaming, `<think>` tracing, tool calls, and `createTool`/`runNodeScript` proposals.
+- `client/dispatchWorkspacePrompt/dispatchWorkspacePrompt.ts`: `dispatchWorkspacePrompt()` — Routes turns to Modal GPU proxy or Local WebGPU worker.
+- `client/executeWorkspaceTurn/executeWorkspaceTurn.ts`: `executeWorkspaceTurn()` — Runs a local turn, triggers automatic post-task correction verification, and stores episodic examples.
+- `client/requestTaskVerification/requestTaskVerification.ts`: `requestTaskVerification()` — Calls `POST /api/verifier/check` after every finished local task.
+- `client/fetchVerifierStatus/fetchVerifierStatus.ts`: `fetchVerifierStatus()` — Queries `GET /api/verifier/status` for available server verifiers.
+- `client/fetchModalStatus/fetchModalStatus.ts`: `fetchModalStatus()` — Queries `GET /api/modal/status` for Modal key-pool slot status.
+- `client/streamModalReply/streamModalReply.ts`: `streamModalReply()` — Streams Modal GPU SSE tokens from `POST /api/modal/chat`.
+- `client/indexedDbVault/indexedDbVault.ts`: `runIndexedDbVault()` — Persistent IndexedDB storage for full uploaded documents and `/workspace` virtual files.
+- `client/loadCustomTools/loadCustomTools.ts`: `loadCustomTools()` — Loads saved custom JS tools from `localStorage`.
+- `client/saveCustomTools/saveCustomTools.ts`: `saveCustomTools()` — Persists custom JS tools to `localStorage`.
+- `client/loadEpisodicMemory/loadEpisodicMemory.ts`: `loadEpisodicMemory()` — Loads verified prompt/tool examples from `localStorage`.
+- `client/saveEpisodicMemory/saveEpisodicMemory.ts`: `saveEpisodicMemory()` — Stores verified prompt/tool examples in `localStorage`.
+- `client/createEmptySession/createEmptySession.ts`: `createEmptySession()` — Creates a fresh conversation session.
+- `client/loadStoredSessions/loadStoredSessions.ts`: `loadStoredSessions()` — Loads persisted sessions from `localStorage`.
+- `client/saveStoredSessions/saveStoredSessions.ts`: `saveStoredSessions()` — Persists sessions to `localStorage` with quota error handling.
+- `client/formatByteSize/formatByteSize.ts`: `formatByteSize()` — Formats file sizes into B/KB/MB.
+- `client/formatTimestamp/formatTimestamp.ts`: `formatTimestamp()` — Formats relative timestamps for metadata.
+- `client/parseUploadedFile/parseUploadedFile.ts`: `parseUploadedFile()` — Validates and reads text/code or PDF/image files.
+- `client/attachFilesToSession/attachFilesToSession.ts`: `attachFilesToSession()` — Batch-parses uploaded files and collects validation errors.
+- `client/removeSessionFromList/removeSessionFromList.ts`: `removeSessionFromList()` — Removes a session and maintains a valid active fallback session.
+- `client/streamAgentReply/streamAgentReply.ts`: `streamAgentReply()` — Consumes `/api/agent/chat` SSE streams with abort support.
+- `client/sendSessionPrompt/sendSessionPrompt.ts`: `sendSessionPrompt()` — Server-stream prompt helper.
+- `client/formatInlineProse/formatInlineProse.tsx`: `formatInlineProse()` — Parses bold, inline code, and links safely into React nodes.
+- `client/renderMessageProse/renderMessageProse.tsx`: `RenderMessageProse` — Renders markdown headings, lists, paragraphs, and fenced code blocks.
+- `client/renderToolProposalCard/renderToolProposalCard.tsx`: `RenderToolProposalCard` — Displays self-created JS tool code for user approval and sandbox execution.
+- `client/renderMessageItem/renderMessageItem.tsx`: `RenderMessageItem` — Displays chat turns, correction verification badges, local draft diffs, and tool proposals.
+- `client/renderModelBar/renderModelBar.tsx`: `RenderModelBar` — Controls Qwen3-0.6B loading, WebGPU/WASM status, and verifier backend selection.
+- `client/renderPromptComposer/renderPromptComposer.tsx`: `RenderPromptComposer` — Prompt input with drag-drop attachments and controls.
+- `client/renderConversationPane/renderConversationPane.tsx`: `RenderConversationPane` — Combines model bar, zero-state starters, message feed, and composer.
+- `client/renderToolEditorCard/renderToolEditorCard.tsx`: `RenderToolEditorCard` — Interactive custom tool and WebContainer/Worker sandbox tester card.
+- `client/renderToolsView/renderToolsView.tsx`: `RenderToolsView` — Lists built-in, custom JS sandbox tools, and virtual workspace files.
+- `client/renderTracePanel/renderTracePanel.tsx`: `RenderTracePanel` — Live step-by-step reasoning, tool call, and verifier audit inspector.
+- `client/renderDocumentsView/renderDocumentsView.tsx`: `RenderDocumentsView` — Upload, preview, and remove session documents.
+- `client/renderErrorBanner/renderErrorBanner.tsx`: `RenderErrorBanner` — Displays dismissible error recovery alerts.
+- `client/renderSessionSidebar/renderSessionSidebar.tsx`: `RenderSessionSidebar` — Search, switch, rename, and delete local sessions.
+- `client/approveToolProposal/approveToolProposal.ts`: `approveToolProposal()` — Executes approved custom JS tools in sandbox and updates registry.
+- `client/renderTopBar/renderTopBar.tsx`: `RenderTopBar` — Three-zone editorial top navigation bar.
+- `client/renderWorkspaceMain/renderWorkspaceMain.tsx`: `RenderWorkspaceMain` — Routes Workspace, Tools, Documents, and Trace panels.
+- `client/styles/workspaceStyles.css`: Tailwind CSS v4 entry, `.dark` custom variant, Figma-inspired light/dark theme tokens, and `.figma-canvas-glow`.
+- `client/useThemeMode/useThemeMode.ts`: `useThemeMode()` — Manages `system | light | dark` theme preference, `prefers-color-scheme` sync, and `<html>.dark` class toggling.
+- `client/renderMobileBottomBar/renderMobileBottomBar.tsx`: `RenderMobileBottomBar` — Fixed mobile bottom tab bar (`Workspace`, `Tools`, `Docs`, `Trace`) with 44px+ touch hitboxes.
+- `client/useWorkspacePersistence/useWorkspacePersistence.ts`: `useWorkspacePersistence()` — Coordinates localStorage session/tool/memory persistence and verifier status loading.
+- `client/renderWorkspaceShell/renderWorkspaceShell.tsx`: `RenderWorkspaceShell` — Top-level application layout, theme wiring, mobile navigation, and state coordination.
+- `client/mountWorkspace/mountWorkspace.tsx`: `mountWorkspace()` — Mounts React root onto `#root`.

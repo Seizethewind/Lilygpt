@@ -1,0 +1,6 @@
+{
+  "name": "Lilygpt",
+  "description": "A model for made from ashes",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

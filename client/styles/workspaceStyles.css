@@ -1,0 +1,74 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f8fafc;
+  --surface: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --border: #e2e8f0;
+  --ink: #0f172a;
+  --muted: #475569;
+  --accent: #4f46e5;
+  --glow-a: rgba(79, 70, 229, 0.12);
+  --glow-b: rgba(124, 58, 237, 0.10);
+  color-scheme: light;
+}
+
+.dark {
+  --background: #09090f;
+  --surface: #11131f;
+  --surface-subtle: #181b2c;
+  --border: #252a41;
+  --ink: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #6366f1;
+  --glow-a: rgba(99, 102, 241, 0.22);
+  --glow-b: rgba(139, 92, 246, 0.18);
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background-color: var(--background);
+    color: var(--ink);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+
+  h1,
+  h2,
+  .font-editorial {
+    font-family: 'Fraunces', Georgia, serif;
+    text-wrap: balance;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.figma-canvas-glow {
+  background-image:
+    radial-gradient(620px 280px at 14% -4%, var(--glow-a), transparent 70%),
+    radial-gradient(540px 260px at 88% 8%, var(--glow-b), transparent 72%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

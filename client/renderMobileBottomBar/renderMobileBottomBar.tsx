@@ -1,0 +1,82 @@
+import type { WorkspaceTab } from '../agentTypes/agentTypes.ts';
+
+export function RenderMobileBottomBar(props: {
+  activeTab: WorkspaceTab;
+  toolCount: number;
+  documentCount: number;
+  traceCount: number;
+  onSelectTab: (tab: WorkspaceTab) => void;
+}) {
+  const items: Array<{
+    id: WorkspaceTab;
+    label: string;
+    count?: number;
+    iconPath: string;
+  }> = [
+    {
+      id: 'workspace',
+      label: 'Workspace',
+      iconPath: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H9l-5 4V6z',
+    },
+    {
+      id: 'tools',
+      label: 'Tools',
+      count: props.toolCount,
+      iconPath: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z',
+    },
+    {
+      id: 'documents',
+      label: 'Docs',
+      count: props.documentCount,
+      iconPath: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z M14 2v6h6',
+    },
+    {
+      id: 'trace',
+      label: 'Trace',
+      count: props.traceCount,
+      iconPath: 'M4 12h3l2.5-6 4 12 2.5-6h4',
+    },
+  ];
+
+  return (
+    <nav
+      aria-label="Mobile workspace navigation"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/80 dark:border-[#252A41] bg-white/90 dark:bg-[#0D0F1A]/90 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="grid grid-cols-4 h-16 items-center">
+        {items.map((item) => {
+          const isActive = props.activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => props.onSelectTab(item.id)}
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'text-indigo-600 dark:text-indigo-400'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+                aria-hidden="true"
+              >
+                <path d={item.iconPath} />
+              </svg>
+              <span className="text-[11px] font-medium tracking-tight tabular-nums">
+                {item.label}
+                {typeof item.count === 'number' && item.count > 0 ? ` (${item.count})` : ''}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

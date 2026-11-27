@@ -1,0 +1,79 @@
+import type {
+  AttachedDocument,
+  GroundingSource,
+  TraceStep,
+} from '../agentTypes/agentTypes.ts';
+
+export async function streamAgentReply(params: {
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
+  documents: AttachedDocument[];
+  webSearchEnabled: boolean;
+  signal: AbortSignal;
+  onTrace: (step: TraceStep) => void;
+  onDelta: (text: string) => void;
+  onSources: (sources: GroundingSource[]) => void;
+}): Promise<void> {
+  const response = await fetch('/api/agent/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: params.signal,
+    body: JSON.stringify({
+      messages: params.messages,
+      documents: params.documents,
+      webSearchEnabled: params.webSearchEnabled,
+    }),
+  });
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as { error?: string };
+    throw new Error(payload.error || `Request failed with status ${response.status}.`);
+  }
+
+  if (!response.body) {
+    throw new Error('Streaming response body is unavailable.');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() ?? '';
+
+    for (const frame of frames) {
+      const lines = frame.split('\n');
+      let eventName = 'message';
+      let dataLine = '';
+
+      for (const line of lines) {
+        if (line.startsWith('event:')) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLine += line.slice(5).trim();
+        }
+      }
+
+      if (!dataLine) {
+        continue;
+      }
+
+      const parsed = JSON.parse(dataLine) as Record<string, unknown>;
+      if (eventName === 'trace') {
+        params.onTrace(parsed as unknown as TraceStep);
+      } else if (eventName === 'delta' && typeof parsed.text === 'string') {
+        params.onDelta(parsed.text);
+      } else if (eventName === 'sources' && Array.isArray(parsed.sources)) {
+        params.onSources(parsed.sources as GroundingSource[]);
+      } else if (eventName === 'error' && typeof parsed.error === 'string') {
+        throw new Error(parsed.error);
+      }
+    }
+  }
+}
