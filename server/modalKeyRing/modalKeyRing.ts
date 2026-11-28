@@ -22,12 +22,13 @@ function parseConfiguredModalKeys(): string[] {
 }
 
 export function manageModalKeyRing(
-  action: { mode: 'status' } | { mode: 'acquire' } | { mode: 'commit'; usedIndex: number }
+  action: { mode: 'status' } | { mode: 'acquire' } | { mode: 'commit'; usedIndex: number },
+  keysOverride?: string[]
 ): {
   status: ModalKeyStatus;
   attempts: ModalKeyAttempt[];
 } {
-  const keys = parseConfiguredModalKeys();
+  const keys = keysOverride ?? parseConfiguredModalKeys();
   const count = keys.length;
 
   if (count === 0) {

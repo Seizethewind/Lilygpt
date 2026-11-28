@@ -60,6 +60,33 @@
     radial-gradient(540px 260px at 88% 8%, var(--glow-b), transparent 72%);
 }
 
+::selection {
+  background: var(--glow-a);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+:focus-visible {
+  outline-color: var(--accent);
+}
+
+input,
+textarea,
+select {
+  font-size: 16px; /* prevents iOS zoom on focus */
+}
+
+@media (min-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: inherit;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

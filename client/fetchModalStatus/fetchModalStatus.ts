@@ -1,8 +1,9 @@
 import type { ModalStatusInfo } from '../agentTypes/agentTypes.ts';
+import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 export async function fetchModalStatus(): Promise<ModalStatusInfo> {
   try {
-    const response = await fetch('/api/modal/status');
+    const response = await fetch('/api/modal/status', { headers: buildSecretsHeaders() });
     if (!response.ok) {
       return {
         configured: false,

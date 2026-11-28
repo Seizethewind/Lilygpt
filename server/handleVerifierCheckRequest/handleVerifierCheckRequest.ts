@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
 import type { VerifierCheckRequest } from '../serverTypes/serverTypes.ts';
 import { verifyWithGemini } from '../verifyWithGemini/verifyWithGemini.ts';
 import { verifyWithRouter } from '../verifyWithRouter/verifyWithRouter.ts';
@@ -24,29 +25,28 @@ export async function handleVerifierCheckRequest(
     preferredProvider: body.preferredProvider ?? 'auto',
   };
 
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const hasRouter = Boolean(
-    process.env.VERIFIER_ROUTER_URL?.trim() && process.env.VERIFIER_API_KEY?.trim()
-  );
+  const secrets = resolveRuntimeSecrets(req);
+  const hasGemini = Boolean(secrets.geminiApiKey);
+  const hasRouter = Boolean(secrets.verifierRouterUrl && secrets.verifierApiKey);
 
   try {
     if (payload.preferredProvider === 'router') {
-      res.json(await verifyWithRouter(payload));
+      res.json(await verifyWithRouter(payload, secrets));
       return;
     }
 
     if (payload.preferredProvider === 'gemini') {
-      res.json(await verifyWithGemini(payload));
+      res.json(await verifyWithGemini(payload, secrets.geminiApiKey));
       return;
     }
 
     if (hasRouter && !hasGemini) {
-      res.json(await verifyWithRouter(payload));
+      res.json(await verifyWithRouter(payload, secrets));
       return;
     }
 
     if (hasGemini) {
-      res.json(await verifyWithGemini(payload));
+      res.json(await verifyWithGemini(payload, secrets.geminiApiKey));
       return;
     }
 

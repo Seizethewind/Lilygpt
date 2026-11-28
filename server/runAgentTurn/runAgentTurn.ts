@@ -15,12 +15,13 @@ export async function runAgentTurn(params: {
   messages: ServerChatMessage[];
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
+  geminiApiKey?: string;
   signal: AbortSignal;
   onTrace: (event: ServerTraceEvent) => void;
   onDelta: (text: string) => void;
   onSources: (sources: ServerGroundingSource[]) => void;
 }): Promise<void> {
-  const ai = createGeminiClient();
+  const ai = createGeminiClient(params.geminiApiKey);
   const contents: Content[] = buildGeminiContents(params.messages, params.documents);
   const functionDeclarations = declareAgentTools();
   const tools = params.webSearchEnabled

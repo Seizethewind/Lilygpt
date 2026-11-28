@@ -1,3 +1,5 @@
+import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
+
 export async function streamModalReply(params: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   maxNewTokens?: number;
@@ -7,7 +9,7 @@ export async function streamModalReply(params: {
 }): Promise<string> {
   const response = await fetch('/api/modal/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...buildSecretsHeaders() },
     signal: params.signal,
     body: JSON.stringify({
       messages: params.messages,

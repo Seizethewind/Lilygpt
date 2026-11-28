@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
 import { runAgentTurn } from '../runAgentTurn/runAgentTurn.ts';
 import type {
   ServerAttachedDocument,
@@ -55,6 +56,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
       messages,
       documents,
       webSearchEnabled,
+      geminiApiKey: resolveRuntimeSecrets(req).geminiApiKey,
       signal: abortController.signal,
       onTrace: (trace) => emitEvent('trace', trace),
       onDelta: (text) => emitEvent('delta', { text }),

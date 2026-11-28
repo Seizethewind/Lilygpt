@@ -3,6 +3,7 @@ import type {
   GroundingSource,
   TraceStep,
 } from '../agentTypes/agentTypes.ts';
+import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 export async function streamAgentReply(params: {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
@@ -15,7 +16,7 @@ export async function streamAgentReply(params: {
 }): Promise<void> {
   const response = await fetch('/api/agent/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...buildSecretsHeaders() },
     signal: params.signal,
     body: JSON.stringify({
       messages: params.messages,

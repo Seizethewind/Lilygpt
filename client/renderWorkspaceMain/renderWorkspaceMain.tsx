@@ -9,6 +9,7 @@ import type {
   LocalModelState,
   ModalStatusInfo,
   PendingToolProposal,
+  StoredSecrets,
   StorageVaultStats,
   ThemePreference,
   VerifierProviderMode,
@@ -19,6 +20,7 @@ import type {
 import { RenderConversationPane } from '../renderConversationPane/renderConversationPane.tsx';
 import { RenderDocumentsView } from '../renderDocumentsView/renderDocumentsView.tsx';
 import { RenderErrorBanner } from '../renderErrorBanner/renderErrorBanner.tsx';
+import { RenderSettingsView } from '../renderSettingsView/renderSettingsView.tsx';
 import { RenderToolsView } from '../renderToolsView/renderToolsView.tsx';
 import { RenderTracePanel } from '../renderTracePanel/renderTracePanel.tsx';
 
@@ -41,6 +43,9 @@ export function RenderWorkspaceMain(props: {
   verifierMode: VerifierProviderMode;
   verifierStatus: VerifierStatusInfo;
   themePreference: ThemePreference;
+  secrets: StoredSecrets;
+  onSaveSecrets: (secrets: StoredSecrets) => void;
+  onClearSecrets: () => void;
   onDismissError: () => void;
   onToggleTool: (id: string) => void;
   onDeleteTool: (id: string) => void;
@@ -70,6 +75,18 @@ export function RenderWorkspaceMain(props: {
   return (
     <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
       <RenderErrorBanner message={props.errorMessage} onDismiss={props.onDismissError} />
+
+      {props.activeTab === 'settings' && (
+        <RenderSettingsView
+          secrets={props.secrets}
+          modalStatus={props.modalStatus}
+          verifierStatus={props.verifierStatus}
+          themePreference={props.themePreference}
+          onChangeTheme={props.onChangeTheme}
+          onSaveSecrets={props.onSaveSecrets}
+          onClearSecrets={props.onClearSecrets}
+        />
+      )}
 
       {props.activeTab === 'tools' && (
         <RenderToolsView

@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
-import type { AgentSession, ComputeEngineMode, ExecutionRuntimeState, VerifierProviderMode, WorkspaceTab } from '../agentTypes/agentTypes.ts';
+import type { AgentSession, ComputeEngineMode, ExecutionRuntimeState, StoredSecrets, VerifierProviderMode, WorkspaceTab } from '../agentTypes/agentTypes.ts';
+import { createEmptySecrets } from '../createEmptySecrets/createEmptySecrets.ts';
+import { loadStoredSecrets } from '../loadStoredSecrets/loadStoredSecrets.ts';
+import { saveStoredSecrets } from '../saveStoredSecrets/saveStoredSecrets.ts';
 import { approveToolProposal } from '../approveToolProposal/approveToolProposal.ts';
 import { attachFilesToSession } from '../attachFilesToSession/attachFilesToSession.ts';
 import { createEmptySession } from '../createEmptySession/createEmptySession.ts';
@@ -21,8 +24,19 @@ export function RenderWorkspaceShell() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const {
     sessions, setSessions, customTools, setCustomTools, episodicExamples, setEpisodicExamples,
-    virtualFiles, setVirtualFiles, vaultStats, verifierStatus, modalStatus, refreshModalStatus, clearFileVault,
+    virtualFiles, setVirtualFiles, vaultStats, verifierStatus, modalStatus, refreshModalStatus, refreshBackendStatus, clearFileVault,
   } = useWorkspacePersistence(setErrorMessage);
+  const [secrets, setSecrets] = useState<StoredSecrets>(loadStoredSecrets);
+
+  const handleSaveSecrets = (next: StoredSecrets) => {
+    const result = saveStoredSecrets(next);
+    if (!result.ok) {
+      setErrorMessage(result.error ?? 'Could not save secrets.');
+      return;
+    }
+    setSecrets(next);
+    void refreshBackendStatus();
+  };
   const [engineMode, setEngineMode] = useState<ComputeEngineMode>('modal');
   const modalAbortRef = useRef<AbortController | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string>(() => sessions[0].id);
@@ -89,7 +103,7 @@ export function RenderWorkspaceShell() {
   const traceCount = inspectedMessage?.traceSteps.length ?? 0;
 
   return (
-    <div className="flex h-screen flex-col bg-[#F8FAFC] dark:bg-[#09090F] text-slate-900 dark:text-slate-100 figma-canvas-glow">
+    <div className="flex h-dvh flex-col bg-[#F8FAFC] dark:bg-[#09090F] text-slate-900 dark:text-slate-100 figma-canvas-glow">
       <RenderTopBar
         activeTab={activeTab}
         toolCount={toolCount}
@@ -139,6 +153,9 @@ export function RenderWorkspaceShell() {
           verifierMode={verifierMode}
           verifierStatus={verifierStatus}
           themePreference={themePreference}
+          secrets={secrets}
+          onSaveSecrets={handleSaveSecrets}
+          onClearSecrets={() => handleSaveSecrets(createEmptySecrets())}
           onDismissError={() => setErrorMessage(null)}
           onToggleTool={(id) => setCustomTools((prev) => prev.map((t) => (t.id === id ? { ...t, enabled: !t.enabled } : t)))}
           onDeleteTool={(id) => setCustomTools((prev) => prev.filter((t) => t.id !== id))}

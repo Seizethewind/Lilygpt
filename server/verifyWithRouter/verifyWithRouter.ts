@@ -1,16 +1,18 @@
 import type {
+  RuntimeSecrets,
   VerifierCheckRequest,
   VerifierCheckResponse,
 } from '../serverTypes/serverTypes.ts';
 import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
 
 export async function verifyWithRouter(
-  payload: VerifierCheckRequest
+  payload: VerifierCheckRequest,
+  secrets: RuntimeSecrets
 ): Promise<VerifierCheckResponse> {
   const startedAt = Date.now();
-  const rawUrl = process.env.VERIFIER_ROUTER_URL?.trim();
-  const apiKey = process.env.VERIFIER_API_KEY?.trim();
-  const model = process.env.VERIFIER_MODEL?.trim() || 'gpt-4o-mini';
+  const rawUrl = secrets.verifierRouterUrl;
+  const apiKey = secrets.verifierApiKey;
+  const model = secrets.verifierModel;
 
   if (!rawUrl || !apiKey) {
     throw new Error(
