@@ -1,4 +1,5 @@
 import type { VerifierProviderMode } from '../agentTypes/agentTypes.ts';
+import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
 
 export async function requestVerificationCompose(params: {
   prompt: string;
@@ -13,7 +14,7 @@ export async function requestVerificationCompose(params: {
   try {
     const response = await fetch('/api/verifier/compose', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await buildFirebaseAuthHeaders()) },
       signal: params.signal,
       body: JSON.stringify({
         prompt: params.prompt,

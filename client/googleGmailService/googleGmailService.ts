@@ -44,6 +44,11 @@ function encodeMimeSubject(subject: string): string {
   return `=?UTF-8?B?${btoa(binary)}?=`;
 }
 
+/** Strips CR/LF so a header value can never inject extra MIME headers. */
+function sanitizeHeaderValue(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').trim();
+}
+
 function getHeader(headers: Array<{ name: string; value: string }>, target: string): string {
   return headers.find((h) => h.name.toLowerCase() === target.toLowerCase())?.value ?? '';
 }
@@ -136,7 +141,7 @@ export async function runGoogleGmailAction(
   }
 
   const rawMime = [
-    `To: ${op.to.trim()}`,
+    `To: ${sanitizeHeaderValue(op.to)}`,
     `Subject: ${encodeMimeSubject(op.subject.trim() || '(No subject)')}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',

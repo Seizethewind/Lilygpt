@@ -9,7 +9,9 @@ function cleanText(value: unknown): string {
 }
 
 function readHeaderOverrides(req: Request): Record<string, unknown> {
-  const raw = req.header('x-lily-secrets');
+  // Read from `req.headers` (not `req.header()`): the Cloudflare Worker request mock only exposes `headers`.
+  const header = req.headers['x-lily-secrets'];
+  const raw = Array.isArray(header) ? header[0] : header;
   if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));

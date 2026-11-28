@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { runAgentTurn } from '../runAgentTurn/runAgentTurn.ts';
 import { runRouterAgentTurn } from '../runRouterAgentTurn/runRouterAgentTurn.ts';
 import type {
@@ -18,6 +19,9 @@ function resolveProvider(preferred: SpecialistProviderMode): 'gemini' | 'router'
 }
 
 export async function handleAgentChatRequest(req: Request, res: Response): Promise<void> {
+  const user = await requireFirebaseUser(req, res);
+  if (!user) return;
+
   const body = req.body as {
     messages?: ServerChatMessage[];
     documents?: ServerAttachedDocument[];

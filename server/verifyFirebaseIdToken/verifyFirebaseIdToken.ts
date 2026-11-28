@@ -25,7 +25,7 @@ export async function verifyFirebaseIdToken(
   const match = authHeader?.match(/^Bearer\s+(.+)$/i);
   const idToken = match?.[1]?.trim();
   if (!idToken) {
-    throw new Error('Authentication required. Sign in to manage server environment settings.');
+    throw new Error('Authentication required. Sign in to continue.');
   }
 
   const tokenHash = await hashIdToken(idToken);

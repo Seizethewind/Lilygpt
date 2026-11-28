@@ -1,9 +1,13 @@
 import type { Request, Response } from 'express';
+import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
 import type { ModalChatMessage, ModalChatRequest } from '../serverTypes/serverTypes.ts';
 import { streamModalChat } from '../streamModalChat/streamModalChat.ts';
 
 export async function handleModalChatRequest(req: Request, res: Response): Promise<void> {
+  const user = await requireFirebaseUser(req, res);
+  if (!user) return;
+
   const body = req.body as Partial<ModalChatRequest>;
   if (!Array.isArray(body?.messages) || body.messages.length === 0) {
     res.status(400).json({ error: 'At least one chat message is required.' });

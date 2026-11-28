@@ -1,8 +1,12 @@
 import type { Request, Response } from 'express';
 import { composeVerificationOutcome } from '../composeVerificationOutcome/composeVerificationOutcome.ts';
+import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import type { VerifierComposeRequest } from '../serverTypes/serverTypes.ts';
 
 export async function handleVerifierComposeRequest(req: Request, res: Response): Promise<void> {
+  const user = await requireFirebaseUser(req, res);
+  if (!user) return;
+
   const body = req.body as Partial<VerifierComposeRequest>;
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
   const finalDraft = typeof body?.finalDraft === 'string' ? body.finalDraft.trim() : '';
