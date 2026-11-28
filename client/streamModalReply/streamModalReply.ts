@@ -1,3 +1,4 @@
+import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
 import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 export async function streamModalReply(params: {
@@ -9,7 +10,11 @@ export async function streamModalReply(params: {
 }): Promise<string> {
   const response = await fetch('/api/modal/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...buildSecretsHeaders() },
+    headers: {
+      'Content-Type': 'application/json',
+      ...buildSecretsHeaders(),
+      ...(await buildFirebaseAuthHeaders()),
+    },
     signal: params.signal,
     body: JSON.stringify({
       messages: params.messages,

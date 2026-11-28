@@ -5,6 +5,7 @@ import type {
   TraceStep,
   VerifierProviderMode,
 } from '../agentTypes/agentTypes.ts';
+import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
 import { buildWorkspaceToolProposal } from '../executeWorkspaceAgentTool/executeWorkspaceAgentTool.ts';
 
 export async function streamAgentReply(params: {
@@ -19,7 +20,10 @@ export async function streamAgentReply(params: {
   onSources: (sources: GroundingSource[]) => void;
   onProposal?: (proposal: PendingToolProposal) => void;
 }): Promise<void> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(await buildFirebaseAuthHeaders()),
+  };
   if (params.googleAccessToken) {
     headers.Authorization = `Bearer ${params.googleAccessToken}`;
   }

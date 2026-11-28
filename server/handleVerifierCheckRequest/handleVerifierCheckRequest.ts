@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
 import type { VerifierCheckRequest } from '../serverTypes/serverTypes.ts';
 import { verifyWithGemini } from '../verifyWithGemini/verifyWithGemini.ts';
@@ -8,6 +9,9 @@ export async function handleVerifierCheckRequest(
   req: Request,
   res: Response
 ): Promise<void> {
+  const user = await requireFirebaseUser(req, res);
+  if (!user) return;
+
   const body = req.body as Partial<VerifierCheckRequest>;
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
   const localDraft = typeof body?.localDraft === 'string' ? body.localDraft.trim() : '';
