@@ -36,6 +36,11 @@ export function RenderMobileBottomBar(props: {
       count: props.traceCount,
       iconPath: 'M4 12h3l2.5-6 4 12 2.5-6h4',
     },
+    {
+      id: 'settings',
+      label: 'Secrets',
+      iconPath: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.78 7.78 5.5 5.5 0 017.78-7.78zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
+    },
   ];
 
   return (
@@ -43,7 +48,7 @@ export function RenderMobileBottomBar(props: {
       aria-label="Mobile workspace navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/80 dark:border-[#252A41] bg-white/90 dark:bg-[#0D0F1A]/90 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-4 h-16 items-center">
+      <div className="grid grid-cols-5 h-16 items-center">
         {items.map((item) => {
           const isActive = props.activeTab === item.id;
           return (

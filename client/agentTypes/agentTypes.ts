@@ -1,4 +1,14 @@
-export type WorkspaceTab = 'workspace' | 'tools' | 'documents' | 'trace';
+export type WorkspaceTab = 'workspace' | 'tools' | 'documents' | 'trace' | 'settings';
+
+export interface StoredSecrets {
+  modalApiUrl: string;
+  modalApiKeys: string[];
+  modalModel: string;
+  geminiApiKey: string;
+  verifierRouterUrl: string;
+  verifierApiKey: string;
+  verifierModel: string;
+}
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 

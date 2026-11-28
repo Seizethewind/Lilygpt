@@ -6,10 +6,11 @@ import type {
 } from '../serverTypes/serverTypes.ts';
 
 export async function verifyWithGemini(
-  payload: VerifierCheckRequest
+  payload: VerifierCheckRequest,
+  geminiApiKey?: string
 ): Promise<VerifierCheckResponse> {
   const startedAt = Date.now();
-  const ai = createGeminiClient();
+  const ai = createGeminiClient(geminiApiKey);
 
   const docContext = payload.documents
     .filter((doc) => Boolean(doc.textContent))

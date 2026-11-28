@@ -4,6 +4,7 @@ import type {
   VerificationReport,
   VerifierProviderMode,
 } from '../agentTypes/agentTypes.ts';
+import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 export async function requestTaskVerification(params: {
   prompt: string;
@@ -14,7 +15,7 @@ export async function requestTaskVerification(params: {
 }): Promise<VerificationReport> {
   const response = await fetch('/api/verifier/check', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...buildSecretsHeaders() },
     body: JSON.stringify({
       prompt: params.prompt,
       localDraft: params.localDraft,

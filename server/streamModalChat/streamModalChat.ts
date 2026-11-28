@@ -1,5 +1,5 @@
 import { manageModalKeyRing } from '../modalKeyRing/modalKeyRing.ts';
-import type { ModalChatMessage } from '../serverTypes/serverTypes.ts';
+import type { ModalChatMessage, RuntimeSecrets } from '../serverTypes/serverTypes.ts';
 import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
 
 function buildModalEndpoint(rawUrl: string): string {
@@ -12,21 +12,23 @@ function buildModalEndpoint(rawUrl: string): string {
 export async function streamModalChat(params: {
   messages: ModalChatMessage[];
   maxNewTokens: number;
+  secrets: RuntimeSecrets;
   signal: AbortSignal;
   onStatus: (detail: string, slot: number, totalKeys: number) => void;
   onDelta: (text: string) => void;
   onSlotCommitted: (slot: number, totalKeys: number, model: string) => void;
 }): Promise<void> {
-  const rawUrl = process.env.MODAL_API_URL?.trim();
+  const rawUrl = params.secrets.modalApiUrl;
   if (!rawUrl) {
-    throw new Error('MODAL_API_URL is not configured in Settings > Secrets.');
+    throw new Error('Modal API URL is not configured. Add it in Settings > Secrets.');
   }
 
   const endpoint = buildModalEndpoint(rawUrl);
-  const model = process.env.MODAL_MODEL?.trim() || 'Qwen/Qwen3-0.6B';
-  const { attempts } = manageModalKeyRing({ mode: 'acquire' });
+  const model = params.secrets.modalModel;
+  const keyList = params.secrets.modalApiKeys;
+  const { attempts } = manageModalKeyRing({ mode: 'acquire' }, keyList);
   if (attempts.length === 0) {
-    throw new Error('MODAL_API_KEYS is empty. Add comma-separated keys (k1,k2,...) in Secrets.');
+    throw new Error('No Modal API keys configured. Add at least one key in Settings > Secrets.');
   }
 
   const totalKeys = attempts.length;
@@ -72,7 +74,7 @@ export async function streamModalChat(params: {
         throw new Error(lastError);
       }
 
-      manageModalKeyRing({ mode: 'commit', usedIndex: attempt.index });
+      manageModalKeyRing({ mode: 'commit', usedIndex: attempt.index }, keyList);
       params.onSlotCommitted(attempt.slot, totalKeys, model);
 
       const contentType = response.headers.get('content-type') ?? '';

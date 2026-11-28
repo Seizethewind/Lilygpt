@@ -69,3 +69,13 @@ export interface ModalStatusResponse {
   model: string;
 }
 
+export interface RuntimeSecrets {
+  modalApiUrl: string;
+  modalApiKeys: string[];
+  modalModel: string;
+  geminiApiKey: string;
+  verifierRouterUrl: string;
+  verifierApiKey: string;
+  verifierModel: string;
+}
+

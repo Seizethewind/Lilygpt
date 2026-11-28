@@ -107,6 +107,11 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
     verifierStatus,
     modalStatus,
     refreshModalStatus: () => fetchModalStatus().then(setModalStatus),
+    refreshBackendStatus: () =>
+      Promise.all([
+        fetchVerifierStatus().then(setVerifierStatus),
+        fetchModalStatus().then(setModalStatus),
+      ]).then(() => undefined),
     clearFileVault,
   };
 }
