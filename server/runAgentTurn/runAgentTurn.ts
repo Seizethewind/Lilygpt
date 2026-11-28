@@ -1,27 +1,28 @@
 import type { Content, Part } from '@google/genai';
 import { buildGeminiContents } from '../buildGeminiContents/buildGeminiContents.ts';
-import { createGeminiClient } from '../createGeminiClient/createGeminiClient.ts';
 import { declareAgentTools } from '../declareAgentTools/declareAgentTools.ts';
-import { executeAgentTool } from '../executeAgentTool/executeAgentTool.ts';
+import { dispatchSpecialistToolCall } from '../dispatchSpecialistToolCall/dispatchSpecialistToolCall.ts';
+import { executeWithGeminiKeyRing } from '../executeWithGeminiKeyRing/executeWithGeminiKeyRing.ts';
 import { extractGroundingSources } from '../extractGroundingSources/extractGroundingSources.ts';
 import type {
   ServerAttachedDocument,
   ServerChatMessage,
   ServerGroundingSource,
   ServerTraceEvent,
+  ServerWorkspaceProposal,
 } from '../serverTypes/serverTypes.ts';
 
 export async function runAgentTurn(params: {
   messages: ServerChatMessage[];
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
-  geminiApiKey?: string;
+  googleAccessToken?: string;
   signal: AbortSignal;
   onTrace: (event: ServerTraceEvent) => void;
   onDelta: (text: string) => void;
   onSources: (sources: ServerGroundingSource[]) => void;
+  onProposal: (proposal: ServerWorkspaceProposal) => void;
 }): Promise<void> {
-  const ai = createGeminiClient(params.geminiApiKey);
   const contents: Content[] = buildGeminiContents(params.messages, params.documents);
   const functionDeclarations = declareAgentTools();
   const tools = params.webSearchEnabled
@@ -30,55 +31,54 @@ export async function runAgentTurn(params: {
 
   const allSources = new Map<string, ServerGroundingSource>();
   const systemInstruction =
-    'You are LilyAi, a calm, precise, tool-using editorial AI assistant. ' +
-    'Cite verified sources when using web search, use evaluateMath for exact arithmetic, ' +
-    'use searchSessionDocuments when inspecting long attached texts, and respond in clear structured Markdown.';
+    'You are Lilygpt (Specialist Engine powered by Gemini 4 Hydrogen), a calm, precise, tool-using assistant. ' +
+    'Cite verified sources when using web search, inspect attached PDFs/images accurately, use evaluateMath for arithmetic, ' +
+    'use gmail_scan / drive_list / drive_read_backup for read-only Workspace lookups, and propose gmail_send / gmail_trash / drive_backup / drive_delete ' +
+    'when the user wants to send, trash, backup, or delete data. Respond in clear structured Markdown.';
 
   for (let step = 0; step < 4; step++) {
-    if (params.signal.aborted) {
-      return;
-    }
+    if (params.signal.aborted) return;
 
     const stepStart = Date.now();
     const thinkId = `think-${step}-${stepStart}`;
     params.onTrace({
       id: thinkId,
       type: 'thinking',
-      label: step === 0 ? 'Analyzing request' : 'Synthesizing tool results',
+      label: step === 0 ? 'Gemini 4 Hydrogen · Analyzing' : 'Gemini 4 Hydrogen · Synthesizing',
       detail: params.webSearchEnabled
-        ? 'Planning response with web grounding and workspace tools'
-        : 'Planning response with workspace tools',
+        ? 'Running with Google Search grounding, PDF vision, and Workspace tools'
+        : 'Running with PDF vision and Workspace tools',
       status: 'running',
     });
 
-    const stream = await ai.models.generateContentStream({
-      model: 'gemini-4-hydrogen',
-      contents,
-      config: {
-        systemInstruction,
-        tools,
-        ...(params.webSearchEnabled
-          ? { toolConfig: { includeServerSideToolInvocations: true } }
-          : {}),
-        abortSignal: params.signal,
-      },
-    });
+    const stream = await executeWithGeminiKeyRing(
+      (ai) =>
+        ai.models.generateContentStream({
+          model: 'gemini-4-hydrogen',
+          contents,
+          config: {
+            systemInstruction,
+            tools,
+            ...(params.webSearchEnabled
+              ? { toolConfig: { includeServerSideToolInvocations: true } }
+              : {}),
+            abortSignal: params.signal,
+          },
+        }),
+      params.signal
+    );
 
     const collectedParts: Part[] = [];
     const functionCalls: Array<{ id?: string; name?: string; args?: Record<string, unknown> }> = [];
     let thoughtNotes = '';
 
     for await (const chunk of stream) {
-      if (params.signal.aborted) {
-        return;
-      }
+      if (params.signal.aborted) return;
 
       const candidateParts = chunk.candidates?.[0]?.content?.parts ?? [];
       for (const part of candidateParts) {
         collectedParts.push(part);
-        if (part.thought && part.text) {
-          thoughtNotes += part.text;
-        }
+        if (part.thought && part.text) thoughtNotes += part.text;
       }
 
       if (chunk.functionCalls?.length) {
@@ -93,9 +93,7 @@ export async function runAgentTurn(params: {
 
       const chunkSources = extractGroundingSources(chunk);
       if (chunkSources.length > 0) {
-        for (const source of chunkSources) {
-          allSources.set(source.url, source);
-        }
+        for (const source of chunkSources) allSources.set(source.url, source);
         params.onSources(Array.from(allSources.values()));
       }
 
@@ -111,25 +109,19 @@ export async function runAgentTurn(params: {
         });
       }
 
-      if (chunk.text) {
-        params.onDelta(chunk.text);
-      }
+      if (chunk.text) params.onDelta(chunk.text);
     }
 
     params.onTrace({
       id: thinkId,
       type: 'thinking',
-      label: step === 0 ? 'Analyzing request' : 'Synthesizing tool results',
-      detail: thoughtNotes.trim()
-        ? thoughtNotes.trim().slice(0, 320)
-        : 'Reasoning pass completed',
+      label: step === 0 ? 'Gemini 4 Hydrogen · Analyzing' : 'Gemini 4 Hydrogen · Synthesizing',
+      detail: thoughtNotes.trim() ? thoughtNotes.trim().slice(0, 320) : 'Reasoning pass completed',
       status: 'completed',
       durationMs: Date.now() - stepStart,
     });
 
-    if (functionCalls.length === 0) {
-      break;
-    }
+    if (functionCalls.length === 0) break;
 
     const responseParts: Part[] = [];
     for (const call of functionCalls) {
@@ -146,7 +138,13 @@ export async function runAgentTurn(params: {
       });
 
       try {
-        const executed = executeAgentTool(toolName, call.args ?? {}, params.documents);
+        const executed = await dispatchSpecialistToolCall({
+          toolName,
+          args: call.args ?? {},
+          documents: params.documents,
+          googleAccessToken: params.googleAccessToken,
+          onProposal: params.onProposal,
+        });
         params.onTrace({
           id: callId,
           type: 'tool_result',
@@ -156,11 +154,7 @@ export async function runAgentTurn(params: {
           durationMs: Date.now() - callStart,
         });
         responseParts.push({
-          functionResponse: {
-            id: call.id,
-            name: toolName,
-            response: executed.output,
-          },
+          functionResponse: { id: call.id, name: toolName, response: executed.output },
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Tool execution error';
@@ -173,11 +167,7 @@ export async function runAgentTurn(params: {
           durationMs: Date.now() - callStart,
         });
         responseParts.push({
-          functionResponse: {
-            id: call.id,
-            name: toolName,
-            response: { error: message },
-          },
+          functionResponse: { id: call.id, name: toolName, response: { error: message } },
         });
       }
     }

@@ -1,46 +1,39 @@
 import type {
   AgentSession,
-  ComputeEngineMode,
-  ExecutionRuntimeState,
-  LocalModelPreset,
-  LocalModelPresetId,
-  LocalModelState,
-  ModalStatusInfo,
   PendingToolProposal,
-  ThemePreference,
-  VerifierProviderMode,
-  VerifierStatusInfo,
 } from '../agentTypes/agentTypes.ts';
 import { RenderMessageItem } from '../renderMessageItem/renderMessageItem.tsx';
-import { RenderModelBar } from '../renderModelBar/renderModelBar.tsx';
 import { RenderPromptComposer } from '../renderPromptComposer/renderPromptComposer.tsx';
+
+const STARTER_PROMPTS = [
+  {
+    label: 'Calculate',
+    prompt: 'Use evaluateMath to calculate (1480 * 0.185) + 275 and explain.',
+    iconPath: 'M4 4h16v16H4z M8 8h8M8 12h2M14 12h2M8 16h2M14 16h2',
+  },
+  {
+    label: 'Build Tool',
+    prompt: 'Create a custom JavaScript tool to parse CSV rows into JSON objects.',
+    iconPath: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z',
+  },
+  {
+    label: 'Summarize',
+    prompt: 'Summarize the attached file and list key points.',
+    iconPath: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z M14 2v6h6 M8 13h8M8 17h5',
+  },
+];
 
 export function RenderConversationPane(props: {
   session: AgentSession;
   prompt: string;
   webSearchEnabled: boolean;
   isStreaming: boolean;
-  engineMode: ComputeEngineMode;
-  modalStatus: ModalStatusInfo;
-  presets: LocalModelPreset[];
-  modelState: LocalModelState;
-  runtimeState: ExecutionRuntimeState;
-  verifierMode: VerifierProviderMode;
-  verifierStatus: VerifierStatusInfo;
-  themePreference: ThemePreference;
-  onChangeTheme: (theme: ThemePreference) => void;
-  onChangeEngineMode: (mode: ComputeEngineMode) => void;
-  onSelectPreset: (id: LocalModelPresetId) => void;
-  onLoadModel: () => void;
-  onUnloadModel: () => void;
-  onChangeVerifierMode: (mode: VerifierProviderMode) => void;
   onPromptChange: (value: string) => void;
   onToggleWebSearch: () => void;
   onAttachFiles: (files: FileList) => void;
   onRemoveDocument: (id: string) => void;
   onSendPrompt: (overridePrompt?: string) => void;
   onStopStreaming: () => void;
-  onInspectTrace: (messageId: string) => void;
   onApproveToolProposal: (
     messageId: string,
     proposal: PendingToolProposal,
@@ -48,68 +41,48 @@ export function RenderConversationPane(props: {
   ) => void;
   onRejectToolProposal: (messageId: string, proposalId: string) => void;
 }) {
-  const starters = [
-    'Use evaluateMath to calculate (1480 * 0.185) + 275 and explain.',
-    'Create a custom JavaScript tool using createTool to parse CSV rows into JSON objects.',
-    'Summarize the attached document and extract key action items.',
-  ];
-
   return (
-    <div className="flex min-h-0 flex-col justify-between gap-4">
-      <RenderModelBar
-        engineMode={props.engineMode}
-        modalStatus={props.modalStatus}
-        presets={props.presets}
-        modelState={props.modelState}
-        runtimeState={props.runtimeState}
-        verifierMode={props.verifierMode}
-        verifierStatus={props.verifierStatus}
-        themePreference={props.themePreference}
-        onChangeTheme={props.onChangeTheme}
-        onChangeEngineMode={props.onChangeEngineMode}
-        onSelectPreset={props.onSelectPreset}
-        onLoadModel={props.onLoadModel}
-        onUnloadModel={props.onUnloadModel}
-        onChangeVerifierMode={props.onChangeVerifierMode}
-      />
-
-      <div className="flex-1 space-y-4 overflow-y-auto pr-1">
+    <div className="mx-auto flex h-full w-full max-w-3xl min-h-0 flex-col justify-between gap-3">
+      <div className="flex-1 overflow-y-auto pr-1 flex flex-col">
         {props.session.messages.length === 0 ? (
-          <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-500/30 bg-gradient-to-br from-indigo-50/90 via-white to-violet-50/90 dark:from-[#161933] dark:via-[#11131F] dark:to-[#1C1436] p-6 sm:p-8">
-            <div className="text-xs font-medium text-indigo-700 dark:text-indigo-300 tabular-nums">
-              LilyAigptv0.1.0 · {props.engineMode === 'modal' ? 'Modal Cloud GPU' : 'Local WebGPU'} · IndexedDB Vault
+          <div className="my-auto flex flex-col items-center justify-center py-8 text-center">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+                <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+              </svg>
             </div>
-            <h1 className="font-editorial mt-2 text-3xl sm:text-4xl font-semibold tracking-tight text-slate-950 dark:text-white">
-              Build, inspect, and verify with Lilygpt
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-950 dark:text-white">
+              Lilygpt
             </h1>
-            <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              Start right away with rotating Modal GPU keys or local WebGPU weights, persistent
-              browser file storage, approval-gated sandbox tools, and automatic Correction AI.
-            </p>
-            <div className="mt-6 grid gap-3 sm:grid-cols-3">
-              {starters.map((starter) => (
+
+            <div className="mt-6 grid w-full max-w-lg grid-cols-3 gap-2.5">
+              {STARTER_PROMPTS.map((item) => (
                 <button
-                  key={starter}
+                  key={item.label}
                   type="button"
-                  onClick={() => props.onSendPrompt(starter)}
-                  className="min-h-[44px] rounded-xl border border-slate-200/90 dark:border-[#2A304D] bg-white/85 dark:bg-[#16192A]/85 p-3.5 text-left text-xs leading-relaxed text-slate-700 dark:text-slate-200 transition-colors hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-white dark:hover:bg-[#1C2036]"
+                  onClick={() => props.onSendPrompt(item.prompt)}
+                  className="flex min-h-[76px] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200/90 dark:border-[#252A41] bg-white/90 dark:bg-[#11131F]/90 px-3 py-3 text-xs font-medium text-slate-800 dark:text-slate-100 transition-colors hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/40 dark:hover:bg-[#181B2C]"
                 >
-                  {starter}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true">
+                    <path d={item.iconPath} />
+                  </svg>
+                  <span className="whitespace-nowrap">{item.label}</span>
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          props.session.messages.map((message, idx) => (
-            <RenderMessageItem
-              key={message.id}
-              message={message}
-              isStreaming={props.isStreaming && idx === props.session.messages.length - 1}
-              onInspectTrace={props.onInspectTrace}
-              onApproveToolProposal={props.onApproveToolProposal}
-              onRejectToolProposal={props.onRejectToolProposal}
-            />
-          ))
+          <div className="space-y-3 py-1">
+            {props.session.messages.map((message, idx) => (
+              <RenderMessageItem
+                key={message.id}
+                message={message}
+                isStreaming={props.isStreaming && idx === props.session.messages.length - 1}
+                onApproveToolProposal={props.onApproveToolProposal}
+                onRejectToolProposal={props.onRejectToolProposal}
+              />
+            ))}
+          </div>
         )}
       </div>
 

@@ -37,9 +37,9 @@ export function RenderToolEditorCard(props: {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95 p-5 space-y-3 h-fit">
-      <h2 className="font-editorial text-lg font-semibold text-slate-900 dark:text-white">
-        Create & Test Sandbox Script
+    <div className="rounded-2xl border border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95 p-4 sm:p-5 space-y-3 h-fit">
+      <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+        Create & Test Script
       </h2>
       <input
         type="text"

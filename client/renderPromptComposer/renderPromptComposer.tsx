@@ -31,14 +31,14 @@ export function RenderPromptComposer(props: {
           props.onAttachFiles(e.dataTransfer.files);
         }
       }}
-      className={`rounded-2xl border p-3.5 transition-colors focus-within:border-indigo-500 dark:focus-within:border-indigo-400 ${
+      className={`rounded-2xl border p-3 transition-colors focus-within:border-indigo-500 dark:focus-within:border-indigo-400 ${
         isDragOver
           ? 'border-indigo-500 bg-indigo-50/60 dark:border-indigo-400 dark:bg-indigo-950/30'
           : 'border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95'
       }`}
     >
       {props.documents.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-3 border-b border-slate-100 dark:border-[#252A41] pb-2.5 text-xs text-slate-600 dark:text-slate-300">
+        <div className="mb-2.5 flex flex-wrap items-center gap-3 border-b border-slate-100 dark:border-[#252A41] pb-2 text-xs text-slate-600 dark:text-slate-300">
           {props.documents.map((doc) => (
             <div key={doc.id} className="inline-flex items-center gap-1.5">
               <span className="font-medium text-slate-800 dark:text-slate-100">{doc.name}</span>
@@ -67,12 +67,12 @@ export function RenderPromptComposer(props: {
             if (!props.isStreaming && props.prompt.trim()) props.onSubmit();
           }
         }}
-        rows={3}
-        placeholder="Ask Lilygpt a question, analyze an attached file, or drop a document here..."
+        rows={2}
+        placeholder="Message Lilygpt..."
         className="w-full resize-none bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
       />
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 dark:border-[#252A41] pt-2.5">
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-[#252A41] pt-2">
         <div className="flex items-center gap-2">
           <input
             ref={fileInputRef}
@@ -90,22 +90,29 @@ export function RenderPromptComposer(props: {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[40px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#181B2C] px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors hover:bg-slate-100 dark:hover:bg-[#1E2238] whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#181B2C] px-3 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors hover:bg-slate-100 dark:hover:bg-[#1E2238] whitespace-nowrap shrink-0"
           >
-            Attach file
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+              <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
+            </svg>
+            <span>Attach</span>
           </button>
 
           <button
             type="button"
             aria-pressed={props.webSearchEnabled}
             onClick={props.onToggleWebSearch}
-            className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               props.webSearchEnabled
                 ? 'border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
                 : 'border-slate-200 dark:border-[#252A41] bg-white dark:bg-[#11131F] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#181B2C]'
             }`}
           >
-            Web Search: {props.webSearchEnabled ? 'On' : 'Off'}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 010 18M12 3a14 14 0 000 18" />
+            </svg>
+            <span>Search</span>
           </button>
         </div>
 
@@ -114,18 +121,24 @@ export function RenderPromptComposer(props: {
             <button
               type="button"
               onClick={props.onStop}
-              className="min-h-[40px] rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-4 py-2 text-xs font-medium text-red-700 dark:text-red-300 transition-colors hover:bg-red-100 dark:hover:bg-red-950/70 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-3.5 text-xs font-medium text-red-700 dark:text-red-300 transition-colors hover:bg-red-100 dark:hover:bg-red-950/70 whitespace-nowrap shrink-0"
             >
-              Stop
+              <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5" aria-hidden="true">
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+              <span>Stop</span>
             </button>
           ) : (
             <button
               type="button"
               disabled={!props.prompt.trim()}
               onClick={props.onSubmit}
-              className="min-h-[40px] rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 text-xs font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
             >
-              Send Prompt
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+                <path d="M12 19V5M5 12l7-7 7 7" />
+              </svg>
+              <span>Send</span>
             </button>
           )}
         </div>

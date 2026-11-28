@@ -94,6 +94,12 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
     setVaultStats(cleared.stats);
   };
 
+  const refreshBackendStatus = async () => {
+    const [verifier, modal] = await Promise.all([fetchVerifierStatus(), fetchModalStatus()]);
+    setVerifierStatus(verifier);
+    setModalStatus(modal);
+  };
+
   return {
     sessions,
     setSessions,
@@ -107,11 +113,7 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
     verifierStatus,
     modalStatus,
     refreshModalStatus: () => fetchModalStatus().then(setModalStatus),
-    refreshBackendStatus: () =>
-      Promise.all([
-        fetchVerifierStatus().then(setVerifierStatus),
-        fetchModalStatus().then(setModalStatus),
-      ]).then(() => undefined),
+    refreshBackendStatus,
     clearFileVault,
   };
 }

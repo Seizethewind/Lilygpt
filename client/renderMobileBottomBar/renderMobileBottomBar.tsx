@@ -4,7 +4,6 @@ export function RenderMobileBottomBar(props: {
   activeTab: WorkspaceTab;
   toolCount: number;
   documentCount: number;
-  traceCount: number;
   onSelectTab: (tab: WorkspaceTab) => void;
 }) {
   const items: Array<{
@@ -15,8 +14,14 @@ export function RenderMobileBottomBar(props: {
   }> = [
     {
       id: 'workspace',
-      label: 'Workspace',
+      label: 'Chat',
       iconPath: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H9l-5 4V6z',
+    },
+    {
+      id: 'documents',
+      label: 'Files',
+      count: props.documentCount,
+      iconPath: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z M14 2v6h6',
     },
     {
       id: 'tools',
@@ -25,16 +30,9 @@ export function RenderMobileBottomBar(props: {
       iconPath: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z',
     },
     {
-      id: 'documents',
-      label: 'Docs',
-      count: props.documentCount,
-      iconPath: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z M14 2v6h6',
-    },
-    {
-      id: 'trace',
-      label: 'Trace',
-      count: props.traceCount,
-      iconPath: 'M4 12h3l2.5-6 4 12 2.5-6h4',
+      id: 'settings',
+      label: 'Settings',
+      iconPath: 'M12 15a3 3 0 100-6 3 3 0 000 6z M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z',
     },
     {
       id: 'settings',

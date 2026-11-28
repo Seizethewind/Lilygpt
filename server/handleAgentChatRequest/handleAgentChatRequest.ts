@@ -1,16 +1,28 @@
 import type { Request, Response } from 'express';
-import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
 import { runAgentTurn } from '../runAgentTurn/runAgentTurn.ts';
+import { runRouterAgentTurn } from '../runRouterAgentTurn/runRouterAgentTurn.ts';
 import type {
   ServerAttachedDocument,
   ServerChatMessage,
+  SpecialistProviderMode,
 } from '../serverTypes/serverTypes.ts';
+
+function resolveProvider(preferred: SpecialistProviderMode): 'gemini' | 'router' {
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hasRouter = Boolean(process.env.VERIFIER_ROUTER_URL?.trim() && process.env.VERIFIER_API_KEY?.trim());
+
+  if (preferred === 'router') return 'router';
+  if (preferred === 'gemini') return 'gemini';
+  if (!hasGemini && hasRouter) return 'router';
+  return 'gemini';
+}
 
 export async function handleAgentChatRequest(req: Request, res: Response): Promise<void> {
   const body = req.body as {
     messages?: ServerChatMessage[];
     documents?: ServerAttachedDocument[];
     webSearchEnabled?: boolean;
+    preferredProvider?: SpecialistProviderMode;
   };
 
   if (!Array.isArray(body?.messages) || body.messages.length === 0) {
@@ -19,10 +31,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
   }
 
   const messages = body.messages.filter(
-    (m) =>
-      m &&
-      (m.role === 'user' || m.role === 'assistant') &&
-      typeof m.content === 'string'
+    (m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string'
   );
 
   if (messages.length === 0) {
@@ -32,6 +41,14 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
 
   const documents = Array.isArray(body.documents) ? body.documents : [];
   const webSearchEnabled = body.webSearchEnabled !== false;
+  const preferredProvider = body.preferredProvider ?? 'auto';
+  const chosenProvider = resolveProvider(preferredProvider);
+
+  const authHeader = req.headers.authorization;
+  const googleAccessToken =
+    typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : undefined;
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -40,9 +57,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
 
   const abortController = new AbortController();
   res.on('close', () => {
-    if (!res.writableEnded) {
-      abortController.abort();
-    }
+    if (!res.writableEnded) abortController.abort();
   });
 
   const emitEvent = (event: string, data: unknown) => {
@@ -52,25 +67,25 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
   };
 
   try {
-    await runAgentTurn({
+    const runner = chosenProvider === 'router' ? runRouterAgentTurn : runAgentTurn;
+    await runner({
       messages,
       documents,
       webSearchEnabled,
-      geminiApiKey: resolveRuntimeSecrets(req).geminiApiKey,
+      googleAccessToken,
       signal: abortController.signal,
       onTrace: (trace) => emitEvent('trace', trace),
       onDelta: (text) => emitEvent('delta', { text }),
       onSources: (sources) => emitEvent('sources', { sources }),
+      onProposal: (proposal) => emitEvent('proposal', proposal),
     });
-    emitEvent('done', { ok: true });
+    emitEvent('done', { ok: true, provider: chosenProvider });
   } catch (err) {
     if (!abortController.signal.aborted) {
       const rawMessage = err instanceof Error ? err.message : 'Unexpected agent error.';
       emitEvent('error', { error: rawMessage });
     }
   } finally {
-    if (!res.writableEnded) {
-      res.end();
-    }
+    if (!res.writableEnded) res.end();
   }
 }

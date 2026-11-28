@@ -23,6 +23,8 @@ export async function handleVerifierCheckRequest(
     toolTrace: Array.isArray(body.toolTrace) ? body.toolTrace : [],
     documents: Array.isArray(body.documents) ? body.documents : [],
     preferredProvider: body.preferredProvider ?? 'auto',
+    attemptNumber: typeof body.attemptNumber === 'number' ? body.attemptNumber : undefined,
+    maxAttempts: typeof body.maxAttempts === 'number' ? body.maxAttempts : undefined,
   };
 
   const secrets = resolveRuntimeSecrets(req);

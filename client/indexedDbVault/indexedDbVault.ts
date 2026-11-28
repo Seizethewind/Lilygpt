@@ -3,6 +3,7 @@ import type {
   StorageVaultStats,
   VirtualFileEntry,
 } from '../agentTypes/agentTypes.ts';
+import { runOpfsVault } from '../opfsVault/opfsVault.ts';
 
 const DB_NAME = 'lilyai-vault';
 const DB_VERSION = 1;
@@ -49,16 +50,27 @@ export async function runIndexedDbVault(
   workspaceFiles: VirtualFileEntry[];
   stats: StorageVaultStats;
 }> {
+  const opfsOp = op.mode === 'stats' ? ({ mode: 'probe' } as const) : op;
+  const opfsResult = await runOpfsVault(opfsOp);
+  const backend: 'opfs' | 'indexeddb' = opfsResult.supported ? 'opfs' : 'indexeddb';
+
   const emptyStats: StorageVaultStats = {
     usedBytes: 0,
     quotaBytes: 0,
     persisted: false,
     documentCount: 0,
     workspaceFileCount: 0,
+    backend,
   };
 
   const db = await openVaultDb();
-  if (!db) return { documents: [], workspaceFiles: [], stats: emptyStats };
+  if (!db) {
+    return {
+      documents: opfsResult.documents ?? [],
+      workspaceFiles: opfsResult.workspaceFiles ?? [],
+      stats: emptyStats,
+    };
+  }
 
   try {
     if (op.mode === 'saveDocs') {
@@ -66,6 +78,7 @@ export async function runIndexedDbVault(
       await new Promise<void>((resolve) => {
         const tx = db.transaction(DOC_STORE, 'readwrite');
         const store = tx.objectStore(DOC_STORE);
+        store.clear();
         for (const doc of op.documents) store.put(doc);
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
@@ -90,8 +103,10 @@ export async function runIndexedDbVault(
       });
     }
 
-    const documents = await readAllStore<AttachedDocument>(db, DOC_STORE);
-    const workspaceFiles = await readAllStore<VirtualFileEntry>(db, WORKSPACE_STORE);
+    const idbDocs = await readAllStore<AttachedDocument>(db, DOC_STORE);
+    const idbFiles = await readAllStore<VirtualFileEntry>(db, WORKSPACE_STORE);
+    const documents = opfsResult.documents ?? idbDocs;
+    const workspaceFiles = opfsResult.workspaceFiles ?? idbFiles;
     const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
     const persisted = await navigator.storage?.persisted?.().catch(() => false);
 
@@ -104,6 +119,7 @@ export async function runIndexedDbVault(
         persisted: Boolean(persisted),
         documentCount: documents.length,
         workspaceFileCount: workspaceFiles.length,
+        backend,
       },
     };
   } finally {

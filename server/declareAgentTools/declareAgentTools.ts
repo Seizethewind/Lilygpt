@@ -4,52 +4,116 @@ export function declareAgentTools(): FunctionDeclaration[] {
   return [
     {
       name: 'evaluateMath',
-      description:
-        'Safely evaluates an arithmetic or numeric expression (+, -, *, /, %, ^, parentheses) and returns the exact result.',
+      description: 'Safely evaluates an arithmetic expression (+, -, *, /, %, ^, parentheses) and returns the exact result.',
       parameters: {
         type: Type.OBJECT,
         properties: {
-          expression: {
-            type: Type.STRING,
-            description: 'The mathematical expression to evaluate, e.g. "(142.5 * 1.08) / 3".',
-          },
+          expression: { type: Type.STRING, description: 'Math expression, e.g. "(142.5 * 1.08) / 3".' },
         },
         required: ['expression'],
       },
     },
     {
       name: 'searchSessionDocuments',
-      description:
-        'Searches the text of documents currently attached to the user session and returns matching excerpts with line numbers.',
+      description: 'Searches attached session text documents and returns matching excerpts with line numbers.',
       parameters: {
         type: Type.OBJECT,
         properties: {
-          query: {
-            type: Type.STRING,
-            description: 'Keyword or short phrase to search inside attached documents.',
-          },
+          query: { type: Type.STRING, description: 'Keyword or short phrase to search inside attached documents.' },
         },
         required: ['query'],
       },
     },
     {
       name: 'structureChecklist',
-      description:
-        'Formats a list of action items with priority labels into a clean structured summary for verification.',
+      description: 'Formats a list of action items into a clean structured checklist summary.',
       parameters: {
         type: Type.OBJECT,
         properties: {
-          title: {
-            type: Type.STRING,
-            description: 'Short title for the checklist.',
-          },
-          items: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
-            description: 'Ordered action items to normalize.',
-          },
+          title: { type: Type.STRING, description: 'Short title for the checklist.' },
+          items: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Ordered action items.' },
         },
         required: ['title', 'items'],
+      },
+    },
+    {
+      name: 'gmail_scan',
+      description: 'Read-only: scans the user Gmail inbox by category (promotions, old30d, spam, socialUpdates) or custom Gmail query.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          categories: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Optional categories: promotions, old30d, spam, socialUpdates.',
+          },
+          customFilter: { type: Type.STRING, description: 'Optional Gmail search query, e.g. "from:github.com" or "is:unread".' },
+          maxResults: { type: Type.NUMBER, description: 'Maximum previews to return (default 20, max 40).' },
+        },
+      },
+    },
+    {
+      name: 'gmail_send',
+      description: 'Mutating (requires user approval card): prepares an email to send via Gmail.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          to: { type: Type.STRING, description: 'Recipient email address.' },
+          subject: { type: Type.STRING, description: 'Email subject line.' },
+          body: { type: Type.STRING, description: 'Plain text email body.' },
+        },
+        required: ['to', 'subject', 'body'],
+      },
+    },
+    {
+      name: 'gmail_trash',
+      description: 'Destructive (requires user approval card): proposes moving specified Gmail message IDs to Trash.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          messageIds: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Gmail message IDs to trash.' },
+          reason: { type: Type.STRING, description: 'Short reason for trashing these messages.' },
+        },
+        required: ['messageIds'],
+      },
+    },
+    {
+      name: 'drive_list',
+      description: 'Read-only: lists workspace backup files stored in the user Google Drive Lilygpt folder.',
+      parameters: { type: Type.OBJECT, properties: {} },
+    },
+    {
+      name: 'drive_read_backup',
+      description: 'Read-only: downloads and summarizes a backup file from the Google Drive Lilygpt folder by fileId.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          fileId: { type: Type.STRING, description: 'Google Drive file ID from drive_list.' },
+        },
+        required: ['fileId'],
+      },
+    },
+    {
+      name: 'drive_backup',
+      description: 'Mutating (requires user approval card): proposes saving or overwriting a workspace backup in Google Drive.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          overwriteFileId: { type: Type.STRING, description: 'Optional existing Drive file ID to overwrite.' },
+          note: { type: Type.STRING, description: 'Short description of why this backup is proposed.' },
+        },
+      },
+    },
+    {
+      name: 'drive_delete',
+      description: 'Destructive (requires user approval card): proposes deleting a backup file from Google Drive.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          fileId: { type: Type.STRING, description: 'Google Drive file ID to delete.' },
+          fileName: { type: Type.STRING, description: 'Optional file name for user clarity.' },
+        },
+        required: ['fileId'],
       },
     },
   ];

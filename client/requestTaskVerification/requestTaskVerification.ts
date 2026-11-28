@@ -4,7 +4,6 @@ import type {
   VerificationReport,
   VerifierProviderMode,
 } from '../agentTypes/agentTypes.ts';
-import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 export async function requestTaskVerification(params: {
   prompt: string;
@@ -12,10 +11,14 @@ export async function requestTaskVerification(params: {
   traceSteps: TraceStep[];
   documents: AttachedDocument[];
   preferredProvider: VerifierProviderMode;
+  attemptNumber?: number;
+  maxAttempts?: number;
+  signal?: AbortSignal;
 }): Promise<VerificationReport> {
   const response = await fetch('/api/verifier/check', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...buildSecretsHeaders() },
+    headers: { 'Content-Type': 'application/json' },
+    signal: params.signal,
     body: JSON.stringify({
       prompt: params.prompt,
       localDraft: params.localDraft,
@@ -26,6 +29,8 @@ export async function requestTaskVerification(params: {
       })),
       documents: params.documents,
       preferredProvider: params.preferredProvider,
+      attemptNumber: params.attemptNumber,
+      maxAttempts: params.maxAttempts,
     }),
   });
 

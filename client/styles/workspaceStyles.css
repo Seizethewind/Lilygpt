@@ -43,7 +43,8 @@
   h1,
   h2,
   .font-editorial {
-    font-family: 'Fraunces', Georgia, serif;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
 
@@ -76,7 +77,7 @@
 input,
 textarea,
 select {
-  font-size: 16px; /* prevents iOS zoom on focus */
+  font-size: 16px;
 }
 
 @media (min-width: 768px) {
@@ -99,3 +100,54 @@ select {
     animation-duration: 0.01ms !important;
   }
 }
+
+.gsi-material-button {
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  color: #0f172a;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  position: relative;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dark .gsi-material-button {
+  background-color: #181b2c;
+  border-color: #2e3450;
+  color: #f8fafc;
+}
+
+.gsi-material-button:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.dark .gsi-material-button:hover:not(:disabled) {
+  background-color: #20243a;
+  border-color: #475569;
+}
+
+.gsi-material-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gsi-material-button-content-wrapper {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gsi-material-button-icon {
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+}
+

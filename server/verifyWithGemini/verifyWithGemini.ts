@@ -1,16 +1,18 @@
 import { Type } from '@google/genai';
-import { createGeminiClient } from '../createGeminiClient/createGeminiClient.ts';
+import { executeWithGeminiKeyRing } from '../executeWithGeminiKeyRing/executeWithGeminiKeyRing.ts';
 import type {
   VerifierCheckRequest,
   VerifierCheckResponse,
 } from '../serverTypes/serverTypes.ts';
 
 export async function verifyWithGemini(
-  payload: VerifierCheckRequest,
-  geminiApiKey?: string
+  payload: VerifierCheckRequest
 ): Promise<VerifierCheckResponse> {
   const startedAt = Date.now();
-  const ai = createGeminiClient(geminiApiKey);
+  const attemptLabel =
+    payload.attemptNumber && payload.maxAttempts
+      ? `Attempt ${payload.attemptNumber} of ${payload.maxAttempts}`
+      : 'Single pass';
 
   const docContext = payload.documents
     .filter((doc) => Boolean(doc.textContent))
@@ -22,40 +24,41 @@ export async function verifyWithGemini(
     .join('\n');
 
   const auditPrompt = [
-    'You are the anti-hallucination verification auditor for LilyAigptv0.1.0, a small local 0.6B browser agent.',
-    'Check whether LilyAigptv0.1.0 hallucinated facts, ignored tool outputs, miscalculated, or lost track of the task.',
+    `You are the strict anti-hallucination fact-check auditor for Lilygpt (${attemptLabel}).`,
+    'Check whether the local model hallucinated facts, ignored tool outputs, miscalculated, or drifted from the user request.',
     `User Prompt:\n${payload.prompt}`,
     traceSummary ? `Executed Tool Trace:\n${traceSummary}` : 'Executed Tool Trace: None',
     docContext ? `Attached Documents:\n${docContext}` : 'Attached Documents: None',
     `Local Agent Draft:\n${payload.localDraft}`,
-    'If the local draft is accurate and complete, set hallucinationDetected=false and return the cleaned/verified answer in correctedContent.',
-    'If the local draft hallucinated, drifted, or failed, set hallucinationDetected=true, list specific issues, and provide an accurate correctedContent.',
+    'If the local draft is accurate and complete, set hallucinationDetected=false, issues=[], lesson="" (or brief best-practice rule), and return the clean final answer in correctedContent.',
+    'If the local draft hallucinated, miscalculated, or failed, set hallucinationDetected=true, list actionable issues so the local model can retry and fix them, provide a 1-sentence reusable lesson for memory, and provide an accurate correctedContent.',
   ].join('\n\n');
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: auditPrompt,
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          hallucinationDetected: { type: Type.BOOLEAN },
-          issues: {
-            type: Type.ARRAY,
-            items: { type: Type.STRING },
+  const response = await executeWithGeminiKeyRing((ai) =>
+    ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: auditPrompt,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            hallucinationDetected: { type: Type.BOOLEAN },
+            issues: { type: Type.ARRAY, items: { type: Type.STRING } },
+            correctedContent: { type: Type.STRING },
+            lesson: { type: Type.STRING },
           },
-          correctedContent: { type: Type.STRING },
+          required: ['hallucinationDetected', 'issues', 'correctedContent', 'lesson'],
         },
-        required: ['hallucinationDetected', 'issues', 'correctedContent'],
       },
-    },
-  });
+    })
+  );
 
   const parsed = JSON.parse((response.text ?? '{}').trim()) as {
     hallucinationDetected?: boolean;
     issues?: string[];
     correctedContent?: string;
+    lesson?: string;
   };
 
   const hallucinated = Boolean(parsed.hallucinationDetected);
@@ -66,6 +69,7 @@ export async function verifyWithGemini(
     hallucinationDetected: hallucinated,
     issues: Array.isArray(parsed.issues) ? parsed.issues.map(String) : [],
     correctedContent: String(parsed.correctedContent || payload.localDraft),
+    lesson: typeof parsed.lesson === 'string' ? parsed.lesson.trim() : '',
     durationMs: Date.now() - startedAt,
   };
 }

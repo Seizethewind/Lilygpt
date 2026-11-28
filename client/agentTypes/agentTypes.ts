@@ -1,14 +1,4 @@
-export type WorkspaceTab = 'workspace' | 'tools' | 'documents' | 'trace' | 'settings';
-
-export interface StoredSecrets {
-  modalApiUrl: string;
-  modalApiKeys: string[];
-  modalModel: string;
-  geminiApiKey: string;
-  verifierRouterUrl: string;
-  verifierApiKey: string;
-  verifierModel: string;
-}
+export type WorkspaceTab = 'workspace' | 'documents' | 'tools' | 'settings';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -18,7 +8,11 @@ export type LocalModelPresetId = 'qwen3-0.6b' | 'qwen2.5-0.5b' | 'smollm2-135m';
 
 export type VerifierProviderMode = 'auto' | 'gemini' | 'router';
 
-export type ToolExecutionRuntime = 'node-webcontainer' | 'js-sandbox';
+export type ToolExecutionRuntime =
+  | 'node-webcontainer'
+  | 'js-sandbox'
+  | 'gmail-action'
+  | 'drive-action';
 
 export interface ModalStatusInfo {
   configured: boolean;
@@ -29,12 +23,23 @@ export interface ModalStatusInfo {
   model: string;
 }
 
+export interface ServerEnvEntry {
+  name: string;
+  isPreset: boolean;
+  isSet: boolean;
+  keyCount: number;
+  maskedPreview: string;
+  nextSlot: number;
+  lastUsedSlot: number | null;
+}
+
 export interface StorageVaultStats {
   usedBytes: number;
   quotaBytes: number;
   persisted: boolean;
   documentCount: number;
   workspaceFileCount: number;
+  backend?: 'opfs' | 'indexeddb';
 }
 
 export interface VirtualFileEntry {
@@ -119,12 +124,15 @@ export interface PendingToolProposal {
 }
 
 export interface VerificationReport {
-  verdict: 'verified' | 'corrected' | 'error';
+  verdict: 'verified' | 'corrected' | 'failed' | 'error';
   provider: 'gemini' | 'router';
   modelUsed: string;
   hallucinationDetected: boolean;
   issues: string[];
   correctedContent: string;
+  lesson?: string;
+  attemptsUsed?: number;
+  maxAttempts?: number;
   durationMs: number;
 }
 
@@ -139,6 +147,9 @@ export interface EpisodicExample {
   prompt: string;
   toolName?: string;
   verifiedAnswer: string;
+  lesson?: string;
+  keywords?: string[];
+  wasCorrection?: boolean;
   createdAt: string;
 }
 
@@ -147,6 +158,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   localDraft?: string;
+  routedVia?: 'local' | 'modal' | 'gemini' | 'router';
+  routingReason?: string;
   createdAt: string;
   traceSteps: TraceStep[];
   sources: GroundingSource[];
@@ -162,3 +175,12 @@ export interface AgentSession {
   messages: ChatMessage[];
   documents: AttachedDocument[];
 }
+
+export type {
+  DriveBackupFile,
+  GmailCleanupCategory,
+  GmailMessagePreview,
+  GoogleAccountState,
+  WorkspaceBackupBundle,
+  WorkspaceConfirmRequest,
+} from '../googleWorkspaceTypes/googleWorkspaceTypes.ts';

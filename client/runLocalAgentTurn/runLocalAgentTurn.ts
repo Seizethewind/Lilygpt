@@ -4,6 +4,12 @@ import type {
 import { buildLocalAgentMessages } from '../buildLocalAgentMessages/buildLocalAgentMessages.ts';
 import { createToolProposal } from '../createToolProposal/createToolProposal.ts';
 import { executeSandboxedJsTool } from '../executeSandboxedJsTool/executeSandboxedJsTool.ts';
+import {
+  buildWorkspaceToolProposal,
+  isWorkspaceReadTool,
+  isWorkspaceWriteTool,
+  runWorkspaceReadToolClient,
+} from '../executeWorkspaceAgentTool/executeWorkspaceAgentTool.ts';
 import { getWebContainerInstance } from '../getWebContainerInstance/getWebContainerInstance.ts';
 import { normalizeWorkspacePath } from '../normalizeWorkspacePath/normalizeWorkspacePath.ts';
 import { parseModelOutput } from '../parseModelOutput/parseModelOutput.ts';
@@ -15,6 +21,10 @@ export async function runLocalAgentTurn(params: {
   assistantMessageId: string;
   customTools: CustomTool[];
   episodicExamples: EpisodicExample[];
+  correctionFeedback?: string;
+  attemptLabel?: string;
+  getAccessToken: () => string | null;
+  invalidateToken: () => void;
   generateText: (
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
     onToken: (fullText: string) => void
@@ -25,7 +35,12 @@ export async function runLocalAgentTurn(params: {
     traceStep?: TraceStep;
     proposal?: PendingToolProposal;
   }) => void;
-}): Promise<{ finalDraft: string; traceSteps: TraceStep[]; usedToolName?: string }> {
+}): Promise<{
+  finalDraft: string;
+  traceSteps: TraceStep[];
+  usedToolName?: string;
+  hasPendingProposal: boolean;
+}> {
   const isIsolated = typeof window !== 'undefined' && Boolean(window.crossOriginIsolated);
   const workingMessages = buildLocalAgentMessages({
     history: params.session.messages.filter((m) => m.id !== params.assistantMessageId),
@@ -35,24 +50,33 @@ export async function runLocalAgentTurn(params: {
     webContainerAvailable: isIsolated,
   });
 
+  if (params.correctionFeedback) {
+    workingMessages.push({ role: 'user', content: params.correctionFeedback });
+  }
+
   const collectedTrace: TraceStep[] = [];
   let finalDraft = '';
   let usedToolName: string | undefined;
+  let hasPendingProposal = false;
 
   for (let step = 0; step < 3; step++) {
     const startedAt = Date.now();
-    const thinkId = `local-think-${step}-${startedAt}`;
+    const thinkId = `local-think-${params.attemptLabel ?? '0'}-${step}-${startedAt}`;
+    const thinkLabel = params.attemptLabel
+      ? `Local Reasoning (${params.attemptLabel})`
+      : 'Local Reasoning';
+
     const rawOutput = await params.generateText(workingMessages, (streamedFull) => {
       const parsed = parseModelOutput(streamedFull);
       if (parsed.thinking) {
         params.onUpdateMessage({
           traceStep: {
-            id: thinkId, type: 'thinking', label: 'LilyAigptv0.1.0 Reasoning',
+            id: thinkId, type: 'thinking', label: thinkLabel,
             detail: parsed.thinking.slice(0, 360), status: 'running',
           },
         });
       }
-      if (parsed.answer) {
+      if (parsed.answer && !params.correctionFeedback) {
         params.onUpdateMessage({ content: parsed.answer, localDraft: parsed.answer });
       }
     });
@@ -60,7 +84,7 @@ export async function runLocalAgentTurn(params: {
     const parsed = parseModelOutput(rawOutput);
     if (parsed.thinking) {
       const doneThink: TraceStep = {
-        id: thinkId, type: 'thinking', label: 'LilyAigptv0.1.0 Reasoning',
+        id: thinkId, type: 'thinking', label: thinkLabel,
         detail: parsed.thinking.slice(0, 360), status: 'completed', durationMs: Date.now() - startedAt,
       };
       collectedTrace.push(doneThink);
@@ -69,7 +93,10 @@ export async function runLocalAgentTurn(params: {
 
     if (parsed.toolCalls.length === 0) {
       finalDraft = parsed.answer || rawOutput.trim();
-      params.onUpdateMessage({ content: finalDraft, localDraft: finalDraft });
+      params.onUpdateMessage({
+        ...(params.correctionFeedback ? {} : { content: finalDraft }),
+        localDraft: finalDraft,
+      });
       break;
     }
 
@@ -79,17 +106,21 @@ export async function runLocalAgentTurn(params: {
     if (
       toolCall.name === 'createTool' ||
       toolCall.name === 'runNodeScript' ||
-      toolCall.name === 'writeVirtualFile'
+      toolCall.name === 'writeVirtualFile' ||
+      isWorkspaceWriteTool(toolCall.name)
     ) {
-      const proposal = createToolProposal(toolCall.name, toolCall.arguments, isIsolated);
+      const proposal = isWorkspaceWriteTool(toolCall.name)
+        ? buildWorkspaceToolProposal(toolCall.name, toolCall.arguments)
+        : createToolProposal(toolCall.name, toolCall.arguments, isIsolated);
       const proposeStep: TraceStep = {
         id: proposal.id, type: 'tool_call', label: `Proposed · ${proposal.name}`,
         detail: `Waiting for user approval (${proposal.targetRuntime}).`, status: 'running',
       };
       collectedTrace.push(proposeStep);
+      hasPendingProposal = true;
       finalDraft =
         parsed.answer ||
-        `I prepared "${proposal.name}" and paused for your approval before running it.`;
+        `I prepared "${proposal.description}" and paused for your approval before running it.`;
       params.onUpdateMessage({
         content: finalDraft, localDraft: finalDraft, traceStep: proposeStep, proposal,
       });
@@ -103,7 +134,13 @@ export async function runLocalAgentTurn(params: {
       let resultOutput: unknown;
       let summary = '';
 
-      if (toolCall.name === 'listVirtualFiles' || toolCall.name === 'readVirtualFile') {
+      if (isWorkspaceReadTool(toolCall.name)) {
+        const wsRes = await runWorkspaceReadToolClient(
+          toolCall.name, toolCall.arguments, params.getAccessToken, params.invalidateToken
+        );
+        resultOutput = wsRes.output;
+        summary = wsRes.summary;
+      } else if (toolCall.name === 'listVirtualFiles' || toolCall.name === 'readVirtualFile') {
         const wc = await getWebContainerInstance();
         if (!wc) throw new Error('WebContainer requires cross-origin isolation (standalone tab).');
         if (toolCall.name === 'listVirtualFiles') {
@@ -153,5 +190,5 @@ export async function runLocalAgentTurn(params: {
     }
   }
 
-  return { finalDraft, traceSteps: collectedTrace, usedToolName };
+  return { finalDraft, traceSteps: collectedTrace, usedToolName, hasPendingProposal };
 }

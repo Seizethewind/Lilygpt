@@ -1,14 +1,9 @@
 import type {
-  AgentSession,
-  ChatMessage,
-  CustomTool,
-  EpisodicExample,
-  PendingToolProposal,
-  TraceStep,
-  VerifierProviderMode,
+  AgentSession, ChatMessage, CustomTool, EpisodicExample, PendingToolProposal,
+  TraceStep, VerifierProviderMode,
 } from '../agentTypes/agentTypes.ts';
-import { requestTaskVerification } from '../requestTaskVerification/requestTaskVerification.ts';
 import { runLocalAgentTurn } from '../runLocalAgentTurn/runLocalAgentTurn.ts';
+import { runVerificationRetryLoop } from '../runVerificationRetryLoop/runVerificationRetryLoop.ts';
 
 export async function executeWorkspaceTurn(params: {
   session: AgentSession;
@@ -16,6 +11,11 @@ export async function executeWorkspaceTurn(params: {
   customTools: CustomTool[];
   episodicExamples: EpisodicExample[];
   verifierMode: VerifierProviderMode;
+  maxVerificationRetries: number;
+  routedVia: 'local' | 'modal';
+  signal?: AbortSignal;
+  getAccessToken: () => string | null;
+  invalidateToken: () => void;
   generateText: (
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
     onToken: (fullText: string) => void
@@ -27,26 +27,15 @@ export async function executeWorkspaceTurn(params: {
   const now = new Date().toISOString();
   const userMessageId = `msg-user-${Date.now()}`;
   const assistantMessageId = `msg-ai-${Date.now() + 1}`;
+  const maxAttempts = Math.min(10, Math.max(1, params.maxVerificationRetries || 10));
 
   const userMsg: ChatMessage = {
-    id: userMessageId,
-    role: 'user',
-    content: params.text,
-    createdAt: now,
-    traceSteps: [],
-    sources: [],
+    id: userMessageId, role: 'user', content: params.text, createdAt: now, traceSteps: [], sources: [],
   };
-
   const assistantMsg: ChatMessage = {
-    id: assistantMessageId,
-    role: 'assistant',
-    content: '',
-    createdAt: now,
-    traceSteps: [],
-    sources: [],
-    pendingToolProposals: [],
+    id: assistantMessageId, role: 'assistant', content: '', routedVia: params.routedVia,
+    routingReason: 'Text & growable memory', createdAt: now, traceSteps: [], sources: [], pendingToolProposals: [],
   };
-
   const sessionSnapshot: AgentSession = {
     ...params.session,
     messages: [...params.session.messages, userMsg, assistantMsg],
@@ -60,100 +49,79 @@ export async function executeWorkspaceTurn(params: {
   }));
   params.onAssistantMessageCreated(assistantMessageId);
 
+  const applyPatch = (patch: {
+    content?: string; localDraft?: string; traceStep?: TraceStep; proposal?: PendingToolProposal;
+  }) => {
+    params.updateSession((s) => ({
+      ...s,
+      updatedAt: new Date().toISOString(),
+      messages: s.messages.map((m) => {
+        if (m.id !== assistantMessageId) return m;
+        const nextSteps = patch.traceStep
+          ? m.traceSteps.some((t) => t.id === patch.traceStep!.id)
+            ? m.traceSteps.map((t) => (t.id === patch.traceStep!.id ? patch.traceStep! : t))
+            : [...m.traceSteps, patch.traceStep]
+          : m.traceSteps;
+        const nextProposals = patch.proposal
+          ? [...(m.pendingToolProposals ?? []), patch.proposal]
+          : m.pendingToolProposals ?? [];
+        return {
+          ...m,
+          content: patch.content ?? m.content,
+          localDraft: patch.localDraft ?? m.localDraft,
+          traceSteps: nextSteps,
+          pendingToolProposals: nextProposals,
+        };
+      }),
+    }));
+  };
+
   const localResult = await runLocalAgentTurn({
-    session: sessionSnapshot,
+    session: sessionSnapshot, assistantMessageId, customTools: params.customTools,
+    episodicExamples: params.episodicExamples, getAccessToken: params.getAccessToken,
+    invalidateToken: params.invalidateToken, generateText: params.generateText, onUpdateMessage: applyPatch,
+  });
+
+  if (localResult.hasPendingProposal || params.signal?.aborted) return;
+
+  const outcome = await runVerificationRetryLoop({
+    sessionSnapshot,
     assistantMessageId,
+    promptText: params.text,
+    initialDraft: localResult.finalDraft || 'No response generated.',
+    initialTrace: localResult.traceSteps,
+    initialToolName: localResult.usedToolName,
     customTools: params.customTools,
     episodicExamples: params.episodicExamples,
+    verifierMode: params.verifierMode,
+    maxAttempts,
+    signal: params.signal,
+    getAccessToken: params.getAccessToken,
+    invalidateToken: params.invalidateToken,
     generateText: params.generateText,
-    onUpdateMessage: (patch) => {
-      params.updateSession((s) => ({
-        ...s,
-        updatedAt: new Date().toISOString(),
-        messages: s.messages.map((m) => {
-          if (m.id !== assistantMessageId) return m;
-          const nextSteps = patch.traceStep
-            ? m.traceSteps.some((t) => t.id === patch.traceStep!.id)
-              ? m.traceSteps.map((t) => (t.id === patch.traceStep!.id ? patch.traceStep! : t))
-              : [...m.traceSteps, patch.traceStep]
-            : m.traceSteps;
-          const nextProposals: PendingToolProposal[] = patch.proposal
-            ? [...(m.pendingToolProposals ?? []), patch.proposal]
-            : m.pendingToolProposals ?? [];
-          return {
-            ...m,
-            content: patch.content ?? m.content,
-            localDraft: patch.localDraft ?? m.localDraft,
-            traceSteps: nextSteps,
-            pendingToolProposals: nextProposals,
-          };
-        }),
-      }));
-    },
+    applyPatch,
   });
 
-  const verifyStepId = `verify-${Date.now()}`;
-  const runningVerify: TraceStep = {
-    id: verifyStepId,
-    type: 'thinking',
-    label: 'Correction Verifier Audit',
-    detail: 'Checking LilyAigptv0.1.0 output for hallucinations and task drift...',
-    status: 'running',
-  };
-
-  params.updateSession((s) => ({
-    ...s,
-    messages: s.messages.map((m) =>
-      m.id === assistantMessageId
-        ? { ...m, traceSteps: [...m.traceSteps, runningVerify] }
-        : m
-    ),
-  }));
-
-  const report = await requestTaskVerification({
-    prompt: params.text,
-    localDraft: localResult.finalDraft || 'No response generated.',
-    traceSteps: localResult.traceSteps,
-    documents: params.session.documents,
-    preferredProvider: params.verifierMode,
-  });
-
-  const doneVerify: TraceStep = {
-    id: verifyStepId,
-    type: report.verdict === 'error' ? 'error' : 'tool_result',
-    label: `Correction Verifier · ${report.provider}`,
-    detail:
-      report.verdict === 'corrected'
-        ? `Correction applied (${report.issues.join('; ') || 'hallucination fixed'})`
-        : report.verdict === 'verified'
-          ? 'Local output verified accurate.'
-          : report.issues[0] || 'Verification unavailable.',
-    status: report.verdict === 'error' ? 'error' : 'completed',
-    durationMs: report.durationMs,
-  };
+  if (outcome.hasPendingProposal) return;
 
   params.updateSession((s) => ({
     ...s,
     updatedAt: new Date().toISOString(),
-    messages: s.messages.map((m) => {
-      if (m.id !== assistantMessageId) return m;
-      const finalText =
-        report.verdict === 'corrected' ? report.correctedContent : m.content;
-      return {
-        ...m,
-        content: finalText,
-        verificationReport: report,
-        traceSteps: m.traceSteps.map((t) => (t.id === verifyStepId ? doneVerify : t)),
-      };
-    }),
+    messages: s.messages.map((m) =>
+      m.id === assistantMessageId
+        ? { ...m, content: outcome.finalContent, verificationReport: outcome.finalReport }
+        : m
+    ),
   }));
 
-  if (report.verdict === 'verified' || report.verdict === 'corrected') {
+  if (!outcome.abortedOrError && (outcome.finalReport.verdict !== 'failed' || outcome.finalReport.lesson)) {
     params.onSaveEpisodic({
       id: `ep-${Date.now()}`,
       prompt: params.text,
-      toolName: localResult.usedToolName,
-      verifiedAnswer: report.correctedContent,
+      toolName: outcome.usedToolName,
+      verifiedAnswer: outcome.finalContent.slice(0, 500),
+      lesson: outcome.finalReport.lesson || (outcome.finalReport.hallucinationDetected ? outcome.finalReport.issues[0] : undefined),
+      wasCorrection: outcome.finalReport.hallucinationDetected,
       createdAt: new Date().toISOString(),
     });
   }

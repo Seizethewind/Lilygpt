@@ -1,20 +1,21 @@
 import type {
   AgentSession,
-  ChatMessage,
   ComputeEngineMode,
   CustomTool,
   ExecutionRuntimeState,
+  GoogleAccountState,
   LocalModelPreset,
   LocalModelPresetId,
   LocalModelState,
   ModalStatusInfo,
   PendingToolProposal,
-  StoredSecrets,
   StorageVaultStats,
   ThemePreference,
   VerifierProviderMode,
   VerifierStatusInfo,
   VirtualFileEntry,
+  WorkspaceBackupBundle,
+  WorkspaceConfirmRequest,
   WorkspaceTab,
 } from '../agentTypes/agentTypes.ts';
 import { RenderConversationPane } from '../renderConversationPane/renderConversationPane.tsx';
@@ -22,12 +23,10 @@ import { RenderDocumentsView } from '../renderDocumentsView/renderDocumentsView.
 import { RenderErrorBanner } from '../renderErrorBanner/renderErrorBanner.tsx';
 import { RenderSettingsView } from '../renderSettingsView/renderSettingsView.tsx';
 import { RenderToolsView } from '../renderToolsView/renderToolsView.tsx';
-import { RenderTracePanel } from '../renderTracePanel/renderTracePanel.tsx';
 
 export function RenderWorkspaceMain(props: {
   activeTab: WorkspaceTab;
   activeSession: AgentSession;
-  inspectedMessage: ChatMessage | null;
   errorMessage: string | null;
   customTools: CustomTool[];
   virtualFiles: VirtualFileEntry[];
@@ -42,10 +41,21 @@ export function RenderWorkspaceMain(props: {
   modelState: LocalModelState;
   verifierMode: VerifierProviderMode;
   verifierStatus: VerifierStatusInfo;
+  maxVerificationRetries: number;
+  episodicMemoryCount: number;
   themePreference: ThemePreference;
-  secrets: StoredSecrets;
-  onSaveSecrets: (secrets: StoredSecrets) => void;
-  onClearSecrets: () => void;
+  googleAccount: GoogleAccountState;
+  getAccessToken: () => string | null;
+  invalidateToken: () => void;
+  onGoogleSignIn: () => Promise<string | null>;
+  onGoogleSignOut: () => Promise<void>;
+  onToggleAlerts: (enabled: boolean) => void;
+  buildBackupBundle: () => WorkspaceBackupBundle;
+  onApplyBackupBundle: (bundle: WorkspaceBackupBundle) => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
+  onRequestConfirm: (req: WorkspaceConfirmRequest) => void;
+  onNotifyResult: (kind: 'Complete' | 'Failed', title: string, detail: string) => void;
   onDismissError: () => void;
   onToggleTool: (id: string) => void;
   onDeleteTool: (id: string) => void;
@@ -59,12 +69,14 @@ export function RenderWorkspaceMain(props: {
   onLoadModel: () => void;
   onUnloadModel: () => void;
   onChangeVerifierMode: (mode: VerifierProviderMode) => void;
+  onChangeMaxRetries: (retries: number) => void;
+  onClearEpisodicMemory: () => void;
   onChangeTheme: (theme: ThemePreference) => void;
+  onRefreshBackendStatus: () => Promise<void>;
   onPromptChange: (value: string) => void;
   onToggleWebSearch: () => void;
   onSendPrompt: (overridePrompt?: string) => void;
   onStopStreaming: () => void;
-  onInspectTrace: (messageId: string) => void;
   onApproveToolProposal: (
     messageId: string,
     proposal: PendingToolProposal,
@@ -78,13 +90,32 @@ export function RenderWorkspaceMain(props: {
 
       {props.activeTab === 'settings' && (
         <RenderSettingsView
-          secrets={props.secrets}
           modalStatus={props.modalStatus}
           verifierStatus={props.verifierStatus}
           themePreference={props.themePreference}
+          engineMode={props.engineMode}
+          presets={props.presets}
+          modelState={props.modelState}
+          verifierMode={props.verifierMode}
+          maxVerificationRetries={props.maxVerificationRetries}
+          episodicMemoryCount={props.episodicMemoryCount}
+          googleAccount={props.googleAccount}
+          vaultStats={props.vaultStats}
           onChangeTheme={props.onChangeTheme}
-          onSaveSecrets={props.onSaveSecrets}
-          onClearSecrets={props.onClearSecrets}
+          onChangeEngineMode={props.onChangeEngineMode}
+          onSelectPreset={props.onSelectPreset}
+          onLoadModel={props.onLoadModel}
+          onUnloadModel={props.onUnloadModel}
+          onChangeVerifierMode={props.onChangeVerifierMode}
+          onChangeMaxRetries={props.onChangeMaxRetries}
+          onClearEpisodicMemory={props.onClearEpisodicMemory}
+          onRefreshStatus={props.onRefreshBackendStatus}
+          onGoogleSignIn={() => { props.onGoogleSignIn(); }}
+          onGoogleSignOut={() => { props.onGoogleSignOut(); }}
+          onToggleAlerts={props.onToggleAlerts}
+          onExportBackup={props.onExportBackup}
+          onImportBackup={props.onImportBackup}
+          onRequestConfirm={props.onRequestConfirm}
         />
       )}
 
@@ -93,6 +124,12 @@ export function RenderWorkspaceMain(props: {
           customTools={props.customTools}
           runtimeState={props.runtimeState}
           virtualFiles={props.virtualFiles}
+          googleAccount={props.googleAccount}
+          getAccessToken={props.getAccessToken}
+          invalidateToken={props.invalidateToken}
+          onGoogleSignIn={props.onGoogleSignIn}
+          onRequestConfirm={props.onRequestConfirm}
+          onNotifyResult={props.onNotifyResult}
           onToggleTool={props.onToggleTool}
           onDeleteTool={props.onDeleteTool}
           onSaveNewTool={props.onSaveNewTool}
@@ -104,61 +141,38 @@ export function RenderWorkspaceMain(props: {
         <RenderDocumentsView
           documents={props.activeSession.documents}
           vaultStats={props.vaultStats}
+          googleAccount={props.googleAccount}
+          getAccessToken={props.getAccessToken}
+          invalidateToken={props.invalidateToken}
+          onGoogleSignIn={props.onGoogleSignIn}
+          buildBackupBundle={props.buildBackupBundle}
+          onApplyBackupBundle={props.onApplyBackupBundle}
+          onExportBackup={props.onExportBackup}
+          onImportBackup={props.onImportBackup}
+          onRequestConfirm={props.onRequestConfirm}
+          onNotifyResult={props.onNotifyResult}
           onAttachFiles={props.onAttachFiles}
           onRemoveDocument={props.onRemoveDocument}
           onClearVault={props.onClearVault}
         />
       )}
 
-      {props.activeTab === 'trace' && (
-        <div className="mx-auto h-full max-w-4xl p-4 sm:p-6">
-          <RenderTracePanel
-            steps={props.inspectedMessage?.traceSteps ?? []}
-            sources={props.inspectedMessage?.sources ?? []}
-            title={props.activeSession.title}
-          />
-        </div>
-      )}
-
       {props.activeTab === 'workspace' && (
-        <div className="mx-auto grid h-full max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-[1fr_340px]">
+        <div className="h-full p-3 sm:p-6">
           <RenderConversationPane
             session={props.activeSession}
             prompt={props.prompt}
             webSearchEnabled={props.webSearchEnabled}
             isStreaming={props.isStreaming}
-            engineMode={props.engineMode}
-            modalStatus={props.modalStatus}
-            presets={props.presets}
-            modelState={props.modelState}
-            runtimeState={props.runtimeState}
-            verifierMode={props.verifierMode}
-            verifierStatus={props.verifierStatus}
-            themePreference={props.themePreference}
-            onChangeEngineMode={props.onChangeEngineMode}
-            onSelectPreset={props.onSelectPreset}
-            onLoadModel={props.onLoadModel}
-            onUnloadModel={props.onUnloadModel}
-            onChangeVerifierMode={props.onChangeVerifierMode}
-            onChangeTheme={props.onChangeTheme}
             onPromptChange={props.onPromptChange}
             onToggleWebSearch={props.onToggleWebSearch}
             onAttachFiles={props.onAttachFiles}
             onRemoveDocument={props.onRemoveDocument}
             onSendPrompt={props.onSendPrompt}
             onStopStreaming={props.onStopStreaming}
-            onInspectTrace={props.onInspectTrace}
             onApproveToolProposal={props.onApproveToolProposal}
             onRejectToolProposal={props.onRejectToolProposal}
           />
-
-          <div className="hidden lg:block min-h-0">
-            <RenderTracePanel
-              steps={props.inspectedMessage?.traceSteps ?? []}
-              sources={props.inspectedMessage?.sources ?? []}
-              title={props.activeSession.title}
-            />
-          </div>
         </div>
       )}
     </main>

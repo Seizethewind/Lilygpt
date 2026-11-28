@@ -3,45 +3,122 @@ import type {
   CustomTool,
   PendingToolProposal,
   VirtualFileEntry,
+  WorkspaceBackupBundle,
 } from '../agentTypes/agentTypes.ts';
 import { executeHybridTool } from '../executeHybridTool/executeHybridTool.ts';
+import { runGoogleDriveAction } from '../googleDriveService/googleDriveService.ts';
+import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
+
+async function executeWorkspaceProposal(params: {
+  proposal: PendingToolProposal;
+  getAccessToken: () => string | null;
+  invalidateToken: () => void;
+  buildBackupBundle: () => WorkspaceBackupBundle;
+}): Promise<string> {
+  const token = params.getAccessToken();
+  if (!token) {
+    throw new Error('Google access token expired. Sign in again in Settings > Account.');
+  }
+
+  const args = params.proposal.sampleArgs;
+  try {
+    if (params.proposal.name === 'gmail_send') {
+      const res = await runGoogleGmailAction({
+        mode: 'send',
+        token,
+        to: String(args.to ?? ''),
+        subject: String(args.subject ?? '(No subject)'),
+        body: String(args.body ?? ''),
+      });
+      return `[Gmail Sent]\nMessage ID: ${res.messageId ?? 'ok'}\nTo: ${String(args.to ?? '')}`;
+    }
+
+    if (params.proposal.name === 'gmail_trash') {
+      const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String) : [];
+      const res = await runGoogleGmailAction({ mode: 'trash', token, messageIds: ids });
+      return `[Gmail Trash]\nMoved ${res.trashedCount ?? 0} message(s) to Trash.`;
+    }
+
+    if (params.proposal.name === 'drive_backup') {
+      const res = await runGoogleDriveAction({
+        mode: 'upload',
+        token,
+        bundle: params.buildBackupBundle(),
+        overwriteFileId: typeof args.overwriteFileId === 'string' ? args.overwriteFileId : undefined,
+      });
+      return `[Google Drive Backup]\nSaved "${res.uploaded?.name ?? 'backup.json'}" (ID: ${res.uploaded?.id ?? 'ok'})`;
+    }
+
+    if (params.proposal.name === 'drive_delete') {
+      const fileId = String(args.fileId ?? '');
+      await runGoogleDriveAction({ mode: 'delete', token, fileId });
+      return `[Google Drive Delete]\nDeleted file ID: ${fileId}`;
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message === 'GOOGLE_TOKEN_EXPIRED') {
+      params.invalidateToken();
+      throw new Error('Google access token expired. Sign in again in Settings > Account.');
+    }
+    throw err;
+  }
+
+  throw new Error(`Unsupported workspace proposal: ${params.proposal.name}`);
+}
 
 export async function approveToolProposal(params: {
   messageId: string;
   proposal: PendingToolProposal;
   editedCode: string;
+  getAccessToken: () => string | null;
+  invalidateToken: () => void;
+  buildBackupBundle: () => WorkspaceBackupBundle;
   onSaveTool: (tool: CustomTool) => void;
   onVirtualFilesUpdated: (files: VirtualFileEntry[]) => void;
   updateSession: (updater: (session: AgentSession) => AgentSession) => void;
 }): Promise<void> {
-  const executed = await executeHybridTool({
-    name: params.proposal.name,
-    code: params.editedCode,
-    args: params.proposal.sampleArgs,
-    targetRuntime: params.proposal.targetRuntime,
-    virtualPath: params.proposal.virtualPath,
-  });
+  let executionOutput = '';
 
-  if (executed.virtualFiles.length > 0) {
-    params.onVirtualFilesUpdated(executed.virtualFiles);
-  }
-
-  if (params.proposal.targetRuntime === 'js-sandbox') {
-    params.onSaveTool({
-      id: params.proposal.id,
-      name: params.proposal.name,
-      description: params.proposal.description,
-      parametersSchema: params.proposal.parametersSchema,
-      code: params.editedCode,
-      enabled: true,
-      createdAt: new Date().toISOString(),
+  if (
+    params.proposal.targetRuntime === 'gmail-action' ||
+    params.proposal.targetRuntime === 'drive-action'
+  ) {
+    executionOutput = await executeWorkspaceProposal({
+      proposal: params.proposal,
+      getAccessToken: params.getAccessToken,
+      invalidateToken: params.invalidateToken,
+      buildBackupBundle: params.buildBackupBundle,
     });
-  }
+  } else {
+    const executed = await executeHybridTool({
+      name: params.proposal.name,
+      code: params.editedCode,
+      args: params.proposal.sampleArgs,
+      targetRuntime: params.proposal.targetRuntime,
+      virtualPath: params.proposal.virtualPath,
+    });
 
-  const runtimeLabel =
-    executed.usedRuntime === 'webcontainer'
-      ? '[WebContainer Node.js]\n'
-      : '[Worker Sandbox]\n';
+    if (executed.virtualFiles.length > 0) {
+      params.onVirtualFilesUpdated(executed.virtualFiles);
+    }
+
+    if (params.proposal.targetRuntime === 'js-sandbox') {
+      params.onSaveTool({
+        id: params.proposal.id,
+        name: params.proposal.name,
+        description: params.proposal.description,
+        parametersSchema: params.proposal.parametersSchema,
+        code: params.editedCode,
+        enabled: true,
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    const runtimeLabel =
+      executed.usedRuntime === 'webcontainer'
+        ? '[WebContainer Node.js]\n'
+        : '[Worker Sandbox]\n';
+    executionOutput = `${runtimeLabel}${executed.outputText}`;
+  }
 
   params.updateSession((session) => ({
     ...session,
@@ -56,7 +133,7 @@ export async function approveToolProposal(params: {
                     ...item,
                     code: params.editedCode,
                     status: 'approved',
-                    executionOutput: `${runtimeLabel}${executed.outputText}`,
+                    executionOutput,
                   }
                 : item
             ),

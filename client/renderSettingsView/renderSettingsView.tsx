@@ -1,119 +1,96 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type {
+  ComputeEngineMode,
+  GoogleAccountState,
+  LocalModelPreset,
+  LocalModelPresetId,
+  LocalModelState,
   ModalStatusInfo,
-  StoredSecrets,
+  StorageVaultStats,
   ThemePreference,
+  VerifierProviderMode,
   VerifierStatusInfo,
+  WorkspaceConfirmRequest,
 } from '../agentTypes/agentTypes.ts';
-import { RenderSecretField } from '../renderSecretField/renderSecretField.tsx';
+import { RenderAccountSettings } from '../renderAccountSettings/renderAccountSettings.tsx';
+import { RenderEngineSettings } from '../renderEngineSettings/renderEngineSettings.tsx';
+import { RenderServerEnvSettings } from '../renderServerEnvSettings/renderServerEnvSettings.tsx';
 
-const THEME_OPTIONS: Array<{ id: ThemePreference; label: string }> = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
+const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; iconPath: string }> = [
+  { id: 'system', label: 'Auto', iconPath: 'M3 5h18v12H3z M8 21h8M12 17v4' },
+  { id: 'light', label: 'Light', iconPath: 'M12 3v2M12 19v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M3 12h2M19 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41 M12 8a4 4 0 100 8 4 4 0 000-8z' },
+  { id: 'dark', label: 'Dark', iconPath: 'M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z' },
 ];
 
-function StatusPill(props: { ok: boolean; okLabel: string; offLabel: string }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium whitespace-nowrap ${
-        props.ok
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'
-          : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-[#252A41] dark:bg-[#16192A] dark:text-slate-400'
-      }`}
-    >
-      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${props.ok ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-      {props.ok ? props.okLabel : props.offLabel}
-    </span>
-  );
-}
-
-function SettingsCard(props: {
-  title: string;
-  description: string;
-  status?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm shadow-slate-900/[0.03] dark:border-[#252A41] dark:bg-[#11131F] sm:p-6">
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-950 dark:text-white">{props.title}</h2>
-          <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-400">{props.description}</p>
-        </div>
-        {props.status}
-      </header>
-      <div className="space-y-4">{props.children}</div>
-    </section>
-  );
-}
-
 export function RenderSettingsView(props: {
-  secrets: StoredSecrets;
   modalStatus: ModalStatusInfo;
   verifierStatus: VerifierStatusInfo;
   themePreference: ThemePreference;
+  engineMode: ComputeEngineMode;
+  presets: LocalModelPreset[];
+  modelState: LocalModelState;
+  verifierMode: VerifierProviderMode;
+  maxVerificationRetries: number;
+  episodicMemoryCount: number;
+  googleAccount: GoogleAccountState;
+  vaultStats: StorageVaultStats;
   onChangeTheme: (theme: ThemePreference) => void;
-  onSaveSecrets: (secrets: StoredSecrets) => void;
-  onClearSecrets: () => void;
+  onChangeEngineMode: (mode: ComputeEngineMode) => void;
+  onSelectPreset: (id: LocalModelPresetId) => void;
+  onLoadModel: () => void;
+  onUnloadModel: () => void;
+  onChangeVerifierMode: (mode: VerifierProviderMode) => void;
+  onChangeMaxRetries: (retries: number) => void;
+  onClearEpisodicMemory: () => void;
+  onRefreshStatus: () => Promise<void>;
+  onGoogleSignIn: () => void;
+  onGoogleSignOut: () => void;
+  onToggleAlerts: (enabled: boolean) => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
+  onRequestConfirm: (req: WorkspaceConfirmRequest) => void;
 }) {
-  const [draft, setDraft] = useState<StoredSecrets>(props.secrets);
-  const [didSave, setDidSave] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const update = (patch: Partial<StoredSecrets>) => {
-    setDidSave(false);
-    setDraft((prev) => ({ ...prev, ...patch }));
+  const handleRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await props.onRefreshStatus();
+    } finally {
+      setIsRefreshing(false);
+    }
   };
-  const keyRows = draft.modalApiKeys.length > 0 ? draft.modalApiKeys : [''];
-  const setKeyAt = (index: number, value: string) =>
-    update({ modalApiKeys: keyRows.map((key, i) => (i === index ? value : key)) });
-  const removeKeyAt = (index: number) =>
-    update({ modalApiKeys: keyRows.filter((_, i) => i !== index) });
-
-  const handleSave = () => {
-    props.onSaveSecrets({
-      ...draft,
-      modalApiUrl: draft.modalApiUrl.trim(),
-      modalApiKeys: draft.modalApiKeys.map((key) => key.trim()).filter((key) => key.length > 0),
-      modalModel: draft.modalModel.trim(),
-      geminiApiKey: draft.geminiApiKey.trim(),
-      verifierRouterUrl: draft.verifierRouterUrl.trim(),
-      verifierApiKey: draft.verifierApiKey.trim(),
-      verifierModel: draft.verifierModel.trim(),
-    });
-    setDidSave(true);
-  };
-
-  const handleClear = () => {
-    props.onClearSecrets();
-    setDraft({
-      modalApiUrl: '',
-      modalApiKeys: [],
-      modalModel: '',
-      geminiApiKey: '',
-      verifierRouterUrl: '',
-      verifierApiKey: '',
-      verifierModel: '',
-    });
-    setDidSave(false);
-  };
-
-  const primaryButton =
-    'min-h-[44px] rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-sm font-medium text-white shadow-sm shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
-  const secondaryButton =
-    'min-h-[44px] rounded-lg border border-slate-200 bg-slate-50 px-4 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-[#252A41] dark:bg-[#16192A] dark:text-slate-200 dark:hover:bg-[#1E2238]';
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
-      <header>
-        <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-white">Settings</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Appearance and the secrets Lilygpt uses to reach your models.
-        </p>
+    <section className="mx-auto w-full max-w-2xl space-y-5 p-4 sm:p-6">
+      <header className="flex items-center gap-2 border-b border-slate-200 dark:border-[#252A41] pb-3.5">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09a1.65 1.65 0 00-1-1.51 1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09a1.65 1.65 0 001.51-1 1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33h0a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51h0a1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82v0a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z" />
+        </svg>
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          Settings
+        </h1>
       </header>
 
-      <SettingsCard title="Appearance" description="Match your device or pick a theme.">
-        <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-[#0D0F1A]">
+      <RenderAccountSettings
+        account={props.googleAccount}
+        vaultStats={props.vaultStats}
+        onGoogleSignIn={props.onGoogleSignIn}
+        onGoogleSignOut={props.onGoogleSignOut}
+        onToggleAlerts={props.onToggleAlerts}
+        onExportBackup={props.onExportBackup}
+        onImportBackup={props.onImportBackup}
+      />
+
+      <div className="rounded-2xl border border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95 p-4 sm:p-5 space-y-2.5">
+        <span className="block text-sm font-semibold text-slate-900 dark:text-white">Theme</span>
+        <div
+          role="radiogroup"
+          aria-label="Theme"
+          className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 dark:border-[#252A41] bg-slate-100 dark:bg-[#0D0F1A] p-1"
+        >
           {THEME_OPTIONS.map((option) => {
             const isActive = props.themePreference === option.id;
             return (
@@ -123,121 +100,81 @@ export function RenderSettingsView(props: {
                 role="radio"
                 aria-checked={isActive}
                 onClick={() => props.onChangeTheme(option.id)}
-                className={`min-h-[40px] rounded-lg text-sm font-medium transition-colors ${
+                className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'bg-white text-slate-950 shadow-sm dark:bg-[#1E2238] dark:text-white'
                     : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
-                {option.label}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+                  <path d={option.iconPath} />
+                </svg>
+                <span>{option.label}</span>
               </button>
             );
           })}
         </div>
-      </SettingsCard>
-
-      <SettingsCard
-        title="Modal GPU"
-        description="Endpoint and rotating API keys for your Modal-hosted model."
-        status={
-          <StatusPill
-            ok={props.modalStatus.configured}
-            okLabel={`${props.modalStatus.keyCount} key${props.modalStatus.keyCount === 1 ? '' : 's'} ready`}
-            offLabel="Not configured"
-          />
-        }
-      >
-        <RenderSecretField
-          label="Modal API URL"
-          value={draft.modalApiUrl}
-          placeholder="https://your-workspace--app.modal.run"
-          hint="Leave blank to use the server's MODAL_API_URL."
-          onChange={(value) => update({ modalApiUrl: value })}
-        />
-        <RenderSecretField
-          label="Model"
-          value={draft.modalModel}
-          placeholder="Qwen/Qwen3-0.6B"
-          onChange={(value) => update({ modalModel: value })}
-        />
-        <div className="space-y-3">
-          {keyRows.map((key, index) => (
-            <RenderSecretField
-              key={index}
-              isSecret
-              label={`Modal API key ${index + 1}`}
-              value={key}
-              placeholder="Paste key"
-              onChange={(value) => setKeyAt(index, value)}
-              onRemove={keyRows.length > 1 || key ? () => removeKeyAt(index) : undefined}
-            />
-          ))}
-          <button type="button" onClick={() => update({ modalApiKeys: [...keyRows, ''] })} className={secondaryButton}>
-            Add another key
-          </button>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Keys rotate in order and fall back to the next one if a key fails.
-          </p>
-        </div>
-      </SettingsCard>
-
-      <SettingsCard
-        title="Gemini"
-        description="Powers the tool-using agent and the default verifier."
-        status={<StatusPill ok={props.verifierStatus.geminiConfigured} okLabel="Key available" offLabel="No key" />}
-      >
-        <RenderSecretField
-          isSecret
-          label="Gemini API key"
-          value={draft.geminiApiKey}
-          placeholder="AIza..."
-          hint="Leave blank to use the server's GEMINI_API_KEY."
-          onChange={(value) => update({ geminiApiKey: value })}
-        />
-      </SettingsCard>
-
-      <SettingsCard
-        title="Verifier router"
-        description="Optional OpenAI-compatible endpoint used to audit drafts."
-        status={<StatusPill ok={props.verifierStatus.routerConfigured} okLabel="Router ready" offLabel="Not configured" />}
-      >
-        <RenderSecretField
-          label="Router URL"
-          value={draft.verifierRouterUrl}
-          placeholder="https://router.example.com/v1"
-          onChange={(value) => update({ verifierRouterUrl: value })}
-        />
-        <RenderSecretField
-          isSecret
-          label="Router API key"
-          value={draft.verifierApiKey}
-          placeholder="Paste key"
-          onChange={(value) => update({ verifierApiKey: value })}
-        />
-        <RenderSecretField
-          label="Router model"
-          value={draft.verifierModel}
-          placeholder="gpt-4o-mini"
-          onChange={(value) => update({ verifierModel: value })}
-        />
-      </SettingsCard>
-
-      <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-        Secrets are stored in this browser only and sent to your Lilygpt server with each request over your
-        connection. Use HTTPS in production, and avoid saving keys on shared computers.
-      </p>
-
-      <div className="sticky bottom-20 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/80 bg-white/90 p-3 backdrop-blur-md dark:border-[#252A41] dark:bg-[#0D0F1A]/90 md:bottom-4">
-        <button type="button" onClick={handleSave} className={primaryButton}>
-          Save secrets
-        </button>
-        <button type="button" onClick={handleClear} className={secondaryButton}>
-          Clear all
-        </button>
-        <span role="status" aria-live="polite" className="text-sm text-emerald-700 dark:text-emerald-300">
-          {didSave ? 'Saved. Connection status refreshed.' : ''}
-        </span>
       </div>
-    </div>
+
+      <RenderEngineSettings
+        engineMode={props.engineMode}
+        presets={props.presets}
+        modelState={props.modelState}
+        verifierMode={props.verifierMode}
+        verifierStatus={props.verifierStatus}
+        maxVerificationRetries={props.maxVerificationRetries}
+        episodicMemoryCount={props.episodicMemoryCount}
+        onChangeEngineMode={props.onChangeEngineMode}
+        onSelectPreset={props.onSelectPreset}
+        onLoadModel={props.onLoadModel}
+        onUnloadModel={props.onUnloadModel}
+        onChangeVerifierMode={props.onChangeVerifierMode}
+        onChangeMaxRetries={props.onChangeMaxRetries}
+        onClearEpisodicMemory={props.onClearEpisodicMemory}
+      />
+
+      <RenderServerEnvSettings
+        onRequestConfirm={props.onRequestConfirm}
+        onEnvUpdated={props.onRefreshStatus}
+      />
+
+      <div className="rounded-2xl border border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95 p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-[#252A41] pb-3">
+          <span className="text-sm font-semibold text-slate-900 dark:text-white">Status</span>
+          <button
+            type="button"
+            disabled={isRefreshing}
+            onClick={handleRefresh}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#16192A] px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2238] disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+              <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+            </svg>
+            <span>{isRefreshing ? 'Syncing' : 'Refresh'}</span>
+          </button>
+        </div>
+
+        <div className="divide-y divide-slate-100 dark:divide-[#252A41] text-sm">
+          <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
+            <span className="text-slate-700 dark:text-slate-200">Modal</span>
+            <span className={`text-xs font-medium tabular-nums ${props.modalStatus.configured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
+              {props.modalStatus.configured ? `Ready (${props.modalStatus.keyCount})` : 'Unset'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <span className="text-slate-700 dark:text-slate-200">Gemini</span>
+            <span className={`text-xs font-medium ${props.verifierStatus.geminiConfigured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
+              {props.verifierStatus.geminiConfigured ? 'Ready' : 'Unset'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+            <span className="text-slate-700 dark:text-slate-200">Router</span>
+            <span className={`text-xs font-medium ${props.verifierStatus.routerConfigured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
+              {props.verifierStatus.routerConfigured ? 'Ready' : 'Unset'}
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

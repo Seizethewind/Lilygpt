@@ -1,5 +1,6 @@
 import type {
   AgentSession,
+  ChatMessage,
   ComputeEngineMode,
   CustomTool,
   EpisodicExample,
@@ -7,15 +8,19 @@ import type {
   VerifierProviderMode,
 } from '../agentTypes/agentTypes.ts';
 import { executeWorkspaceTurn } from '../executeWorkspaceTurn/executeWorkspaceTurn.ts';
+import { shouldRouteToSpecialist } from '../shouldRouteToSpecialist/shouldRouteToSpecialist.ts';
+import { streamAgentReply } from '../streamAgentReply/streamAgentReply.ts';
 import { streamModalReply } from '../streamModalReply/streamModalReply.ts';
 
 export async function dispatchWorkspacePrompt(params: {
   engineMode: ComputeEngineMode;
   session: AgentSession;
   text: string;
+  webSearchEnabled: boolean;
   customTools: CustomTool[];
   episodicExamples: EpisodicExample[];
   verifierMode: VerifierProviderMode;
+  maxVerificationRetries: number;
   modelState: LocalModelState;
   loadModel: () => Promise<boolean>;
   localGenerateText: (
@@ -23,18 +28,112 @@ export async function dispatchWorkspacePrompt(params: {
     onToken: (fullText: string) => void
   ) => Promise<string>;
   modalAbortRef: { current: AbortController | null };
+  getAccessToken: () => string | null;
+  invalidateToken: () => void;
   updateSession: (updater: (session: AgentSession) => AgentSession) => void;
   onAssistantMessageCreated: (messageId: string) => void;
   onSaveEpisodic: (example: EpisodicExample) => void;
 }): Promise<void> {
-  let activeGenerator = params.localGenerateText;
+  const routing = shouldRouteToSpecialist({
+    documents: params.session.documents,
+    webSearchEnabled: params.webSearchEnabled,
+  });
 
-  if (params.engineMode === 'modal') {
+  if (routing.useSpecialist) {
     params.modalAbortRef.current?.abort();
     const controller = new AbortController();
     params.modalAbortRef.current = controller;
+
+    const now = new Date().toISOString();
+    const userMessageId = `msg-user-${Date.now()}`;
+    const assistantMessageId = `msg-ai-${Date.now() + 1}`;
+    const routedVia = params.verifierMode === 'router' ? 'router' : 'gemini';
+
+    const userMsg: ChatMessage = {
+      id: userMessageId, role: 'user', content: params.text, createdAt: now, traceSteps: [], sources: [],
+    };
+    const assistantMsg: ChatMessage = {
+      id: assistantMessageId, role: 'assistant', content: '', routedVia,
+      routingReason: routing.reason, createdAt: now,
+      traceSteps: [{
+        id: `route-${Date.now()}`, type: 'thinking',
+        label: `Specialist Route · ${routedVia === 'router' ? 'Router' : 'Gemini 4 Hydrogen'}`,
+        detail: routing.reason, status: 'completed',
+      }],
+      sources: [],
+      pendingToolProposals: [],
+    };
+
+    const historyForRequest = [
+      ...params.session.messages.map((m) => ({ role: m.role, content: m.content })),
+      { role: 'user' as const, content: params.text },
+    ];
+
+    params.updateSession((s) => ({
+      ...s,
+      title: s.messages.length === 0 ? params.text.slice(0, 42) : s.title,
+      updatedAt: now,
+      messages: [...s.messages, userMsg, assistantMsg],
+    }));
+    params.onAssistantMessageCreated(assistantMessageId);
+
+    await streamAgentReply({
+      messages: historyForRequest,
+      documents: params.session.documents,
+      webSearchEnabled: params.webSearchEnabled,
+      preferredProvider: params.verifierMode,
+      googleAccessToken: params.getAccessToken(),
+      signal: controller.signal,
+      onTrace: (step) => {
+        params.updateSession((s) => ({
+          ...s,
+          messages: s.messages.map((m) => {
+            if (m.id !== assistantMessageId) return m;
+            const exists = m.traceSteps.some((t) => t.id === step.id);
+            const nextTrace = exists
+              ? m.traceSteps.map((t) => (t.id === step.id ? step : t))
+              : [...m.traceSteps, step];
+            return { ...m, traceSteps: nextTrace };
+          }),
+        }));
+      },
+      onDelta: (deltaText) => {
+        params.updateSession((s) => ({
+          ...s,
+          updatedAt: new Date().toISOString(),
+          messages: s.messages.map((m) =>
+            m.id === assistantMessageId ? { ...m, content: m.content + deltaText } : m
+          ),
+        }));
+      },
+      onSources: (sources) => {
+        params.updateSession((s) => ({
+          ...s,
+          messages: s.messages.map((m) => (m.id === assistantMessageId ? { ...m, sources } : m)),
+        }));
+      },
+      onProposal: (proposal) => {
+        params.updateSession((s) => ({
+          ...s,
+          messages: s.messages.map((m) =>
+            m.id === assistantMessageId
+              ? { ...m, pendingToolProposals: [...(m.pendingToolProposals ?? []), proposal] }
+              : m
+          ),
+        }));
+      },
+    });
+    return;
+  }
+
+  let activeGenerator = params.localGenerateText;
+  params.modalAbortRef.current?.abort();
+  const localController = new AbortController();
+  params.modalAbortRef.current = localController;
+
+  if (params.engineMode === 'modal') {
     activeGenerator = (msgs, onToken) =>
-      streamModalReply({ messages: msgs, signal: controller.signal, onToken });
+      streamModalReply({ messages: msgs, signal: localController.signal, onToken });
   } else if (params.modelState.status !== 'ready') {
     const loaded = await params.loadModel();
     if (!loaded) return;
@@ -46,6 +145,11 @@ export async function dispatchWorkspacePrompt(params: {
     customTools: params.customTools,
     episodicExamples: params.episodicExamples,
     verifierMode: params.verifierMode,
+    maxVerificationRetries: params.maxVerificationRetries,
+    routedVia: params.engineMode === 'modal' ? 'modal' : 'local',
+    signal: localController.signal,
+    getAccessToken: params.getAccessToken,
+    invalidateToken: params.invalidateToken,
     generateText: activeGenerator,
     updateSession: params.updateSession,
     onAssistantMessageCreated: params.onAssistantMessageCreated,

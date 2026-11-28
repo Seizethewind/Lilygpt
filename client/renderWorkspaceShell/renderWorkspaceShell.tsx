@@ -1,21 +1,23 @@
 import { useRef, useState } from 'react';
-import type { AgentSession, ComputeEngineMode, ExecutionRuntimeState, StoredSecrets, VerifierProviderMode, WorkspaceTab } from '../agentTypes/agentTypes.ts';
-import { createEmptySecrets } from '../createEmptySecrets/createEmptySecrets.ts';
-import { loadStoredSecrets } from '../loadStoredSecrets/loadStoredSecrets.ts';
-import { saveStoredSecrets } from '../saveStoredSecrets/saveStoredSecrets.ts';
+import type { AgentSession, ComputeEngineMode, ExecutionRuntimeState, VerifierProviderMode, WorkspaceTab } from '../agentTypes/agentTypes.ts';
 import { approveToolProposal } from '../approveToolProposal/approveToolProposal.ts';
 import { attachFilesToSession } from '../attachFilesToSession/attachFilesToSession.ts';
 import { createEmptySession } from '../createEmptySession/createEmptySession.ts';
 import { detectExecutionRuntime } from '../detectExecutionRuntime/detectExecutionRuntime.ts';
 import { dispatchWorkspacePrompt } from '../dispatchWorkspacePrompt/dispatchWorkspacePrompt.ts';
+import { manageLocalAccountPrefs } from '../localAccountPrefs/localAccountPrefs.ts';
 import { rejectToolProposal } from '../rejectToolProposal/rejectToolProposal.ts';
 import { removeSessionFromList } from '../removeSessionFromList/removeSessionFromList.ts';
+import { RenderAuthGate } from '../renderAuthGate/renderAuthGate.tsx';
+import { RenderConfirmModal } from '../renderConfirmModal/renderConfirmModal.tsx';
 import { RenderMobileBottomBar } from '../renderMobileBottomBar/renderMobileBottomBar.tsx';
 import { RenderSessionSidebar } from '../renderSessionSidebar/renderSessionSidebar.tsx';
 import { RenderTopBar } from '../renderTopBar/renderTopBar.tsx';
 import { RenderWorkspaceMain } from '../renderWorkspaceMain/renderWorkspaceMain.tsx';
+import { appendEpisodicExample } from '../saveEpisodicMemory/saveEpisodicMemory.ts';
 import { useLocalModelState } from '../useLocalModelState/useLocalModelState.ts';
 import { useThemeMode } from '../useThemeMode/useThemeMode.ts';
+import { useWorkspaceIntegrations } from '../useWorkspaceIntegrations/useWorkspaceIntegrations.ts';
 import { useWorkspacePersistence } from '../useWorkspacePersistence/useWorkspacePersistence.ts';
 
 export function RenderWorkspaceShell() {
@@ -26,28 +28,37 @@ export function RenderWorkspaceShell() {
     sessions, setSessions, customTools, setCustomTools, episodicExamples, setEpisodicExamples,
     virtualFiles, setVirtualFiles, vaultStats, verifierStatus, modalStatus, refreshModalStatus, refreshBackendStatus, clearFileVault,
   } = useWorkspacePersistence(setErrorMessage);
-  const [secrets, setSecrets] = useState<StoredSecrets>(loadStoredSecrets);
-
-  const handleSaveSecrets = (next: StoredSecrets) => {
-    const result = saveStoredSecrets(next);
-    if (!result.ok) {
-      setErrorMessage(result.error ?? 'Could not save secrets.');
-      return;
-    }
-    setSecrets(next);
-    void refreshBackendStatus();
-  };
   const [engineMode, setEngineMode] = useState<ComputeEngineMode>('modal');
   const modalAbortRef = useRef<AbortController | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string>(() => sessions[0].id);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('workspace');
   const [prompt, setPrompt] = useState('');
-  const [webSearchEnabled, setWebSearchEnabled] = useState(true);
+  const [webSearchEnabled, setWebSearchEnabled] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [inspectedMessageId, setInspectedMessageId] = useState<string | null>(null);
-  const [verifierMode, setVerifierMode] = useState<VerifierProviderMode>('auto');
+  const [verifierMode, setVerifierMode] = useState<VerifierProviderMode>(() => manageLocalAccountPrefs({ mode: 'read' }).verifierMode);
+  const [maxVerificationRetries, setMaxVerificationRetries] = useState<number>(() => manageLocalAccountPrefs({ mode: 'read' }).maxVerificationRetries);
   const [runtimeState] = useState<ExecutionRuntimeState>(detectExecutionRuntime);
+
+  const integrations = useWorkspaceIntegrations({
+    sessions, customTools, episodicExamples, virtualFiles,
+    setSessions, setCustomTools, setEpisodicExamples, setVirtualFiles,
+    setActiveSessionId, onError: setErrorMessage,
+  });
+
+  const acct = integrations.googleAuth.account;
+  const isAuthorized = acct.isSignedIn && acct.hasToken && acct.ageVerified13Plus && !acct.underAgeBlocked;
+
+  if (!isAuthorized) {
+    return (
+      <RenderAuthGate
+        account={acct} isSyncingProfile={integrations.isSyncingProfile}
+        onAuthenticate={integrations.handleAuthGateSubmit}
+        onSubmitFallbackDob={integrations.handleFallbackDobSubmit}
+        onSignOut={() => { integrations.googleAuth.signOutGoogle(); }}
+      />
+    );
+  }
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? sessions[0];
   const mutateActiveSession = (updater: (session: AgentSession) => AgentSession) => {
@@ -71,46 +82,32 @@ export function RenderWorkspaceShell() {
     setIsStreaming(true);
     try {
       await dispatchWorkspacePrompt({
-        engineMode,
-        session: activeSession,
-        text,
-        customTools,
-        episodicExamples,
-        verifierMode,
-        modelState,
-        loadModel,
-        localGenerateText: generateText,
-        modalAbortRef,
-        updateSession: mutateActiveSession,
-        onAssistantMessageCreated: setInspectedMessageId,
-        onSaveEpisodic: (example) => setEpisodicExamples((prev) => [...prev, example]),
+        engineMode, session: activeSession, text, webSearchEnabled, customTools, episodicExamples,
+        verifierMode, maxVerificationRetries, modelState, loadModel, localGenerateText: generateText,
+        modalAbortRef, getAccessToken: integrations.googleAuth.getAccessToken,
+        invalidateToken: integrations.googleAuth.invalidateToken, updateSession: mutateActiveSession,
+        onAssistantMessageCreated: () => {},
+        onSaveEpisodic: (example) => setEpisodicExamples((prev) => appendEpisodicExample(prev, example)),
       });
+      integrations.notifyTaskStatus('Complete', text.slice(0, 48), 'Workspace task completed.');
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Agent turn failed.');
+      const msg = err instanceof Error ? err.message : 'Agent turn failed.';
+      setErrorMessage(msg);
+      integrations.notifyTaskStatus('Failed', text.slice(0, 48), msg);
     } finally {
       setIsStreaming(false);
       if (engineMode === 'modal') refreshModalStatus();
     }
   };
 
-  const assistantMessages = activeSession.messages.filter((m) => m.role === 'assistant');
-  const inspectedMessage =
-    assistantMessages.find((m) => m.id === inspectedMessageId) ??
-    assistantMessages[assistantMessages.length - 1] ??
-    null;
-  const toolCount = 3 + customTools.length;
+  const toolCount = 5 + customTools.length;
   const documentCount = activeSession.documents.length;
-  const traceCount = inspectedMessage?.traceSteps.length ?? 0;
 
   return (
     <div className="flex h-dvh flex-col bg-[#F8FAFC] dark:bg-[#09090F] text-slate-900 dark:text-slate-100 figma-canvas-glow">
       <RenderTopBar
-        activeTab={activeTab}
-        toolCount={toolCount}
-        documentCount={documentCount}
-        traceCount={traceCount}
-        onSelectTab={setActiveTab}
-        onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
+        activeTab={activeTab} toolCount={toolCount} documentCount={documentCount}
+        onSelectTab={setActiveTab} onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
         onCreateSession={() => {
           const fresh = createEmptySession();
           setSessions((prev) => [fresh, ...prev]);
@@ -120,13 +117,8 @@ export function RenderWorkspaceShell() {
       />
       <div className="flex flex-1 overflow-hidden">
         <RenderSessionSidebar
-          sessions={sessions}
-          activeSessionId={activeSession.id}
-          isOpenMobile={isSidebarOpen}
-          themePreference={themePreference}
-          onChangeTheme={setThemePreference}
-          onCloseMobile={() => setIsSidebarOpen(false)}
-          onSelectSession={(id) => { setActiveSessionId(id); setInspectedMessageId(null); }}
+          sessions={sessions} activeSessionId={activeSession.id} isOpenMobile={isSidebarOpen}
+          onCloseMobile={() => setIsSidebarOpen(false)} onSelectSession={setActiveSessionId}
           onRenameSession={(id, title) => setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, title } : s)))}
           onDeleteSession={(id) => {
             const { nextSessions, nextActiveId } = removeSessionFromList(sessions, id, activeSession.id);
@@ -135,71 +127,66 @@ export function RenderWorkspaceShell() {
           }}
         />
         <RenderWorkspaceMain
-          activeTab={activeTab}
-          activeSession={activeSession}
-          inspectedMessage={inspectedMessage}
-          errorMessage={errorMessage}
-          customTools={customTools}
-          virtualFiles={virtualFiles}
-          runtimeState={runtimeState}
-          prompt={prompt}
-          webSearchEnabled={webSearchEnabled}
-          isStreaming={isStreaming}
-          engineMode={engineMode}
-          modalStatus={modalStatus}
-          vaultStats={vaultStats}
-          presets={presets}
-          modelState={modelState}
-          verifierMode={verifierMode}
-          verifierStatus={verifierStatus}
-          themePreference={themePreference}
-          secrets={secrets}
-          onSaveSecrets={handleSaveSecrets}
-          onClearSecrets={() => handleSaveSecrets(createEmptySecrets())}
+          activeTab={activeTab} activeSession={activeSession} errorMessage={errorMessage}
+          customTools={customTools} virtualFiles={virtualFiles} runtimeState={runtimeState}
+          prompt={prompt} webSearchEnabled={webSearchEnabled} isStreaming={isStreaming}
+          engineMode={engineMode} modalStatus={modalStatus} vaultStats={vaultStats}
+          presets={presets} modelState={modelState} verifierMode={verifierMode}
+          verifierStatus={verifierStatus} maxVerificationRetries={maxVerificationRetries}
+          episodicMemoryCount={episodicExamples.length} themePreference={themePreference}
+          googleAccount={integrations.googleAuth.account}
+          getAccessToken={integrations.googleAuth.getAccessToken}
+          invalidateToken={integrations.googleAuth.invalidateToken}
+          onGoogleSignIn={integrations.googleAuth.signIn}
+          onGoogleSignOut={integrations.googleAuth.signOutGoogle}
+          onToggleAlerts={integrations.googleAuth.setAlertsEnabled}
+          buildBackupBundle={integrations.buildBackupBundle}
+          onApplyBackupBundle={integrations.applyBackupBundle}
+          onExportBackup={integrations.handleExportBackup}
+          onImportBackup={integrations.handleImportBackup}
+          onRequestConfirm={integrations.setConfirmRequest}
+          onNotifyResult={integrations.notifyTaskStatus}
           onDismissError={() => setErrorMessage(null)}
           onToggleTool={(id) => setCustomTools((prev) => prev.map((t) => (t.id === id ? { ...t, enabled: !t.enabled } : t)))}
           onDeleteTool={(id) => setCustomTools((prev) => prev.filter((t) => t.id !== id))}
           onSaveNewTool={(tool) => setCustomTools((prev) => [...prev, tool])}
-          onVirtualFilesUpdated={setVirtualFiles}
-          onAttachFiles={handleAttachFiles}
+          onVirtualFilesUpdated={setVirtualFiles} onAttachFiles={handleAttachFiles}
           onRemoveDocument={(docId) => mutateActiveSession((s) => ({ ...s, documents: s.documents.filter((d) => d.id !== docId) }))}
           onClearVault={() => { clearFileVault(); }}
-          onChangeEngineMode={setEngineMode}
-          onSelectPreset={selectPreset}
-          onLoadModel={() => loadModel()}
-          onUnloadModel={unloadModel}
-          onChangeVerifierMode={setVerifierMode}
-          onChangeTheme={setThemePreference}
-          onPromptChange={setPrompt}
-          onToggleWebSearch={() => setWebSearchEnabled((v) => !v)}
-          onSendPrompt={handleSendPrompt}
-          onStopStreaming={() => {
-            if (engineMode === 'modal') modalAbortRef.current?.abort();
-            else abortGeneration();
+          onChangeEngineMode={setEngineMode} onSelectPreset={selectPreset}
+          onLoadModel={() => loadModel()} onUnloadModel={unloadModel}
+          onChangeVerifierMode={(mode) => {
+            setVerifierMode(mode);
+            manageLocalAccountPrefs({ mode: 'writeVerifierMode', provider: mode });
           }}
-          onInspectTrace={(msgId) => { setInspectedMessageId(msgId); setActiveTab('trace'); }}
+          onChangeMaxRetries={(retries) => {
+            const clamped = Math.min(10, Math.max(1, retries));
+            setMaxVerificationRetries(clamped);
+            manageLocalAccountPrefs({ mode: 'writeMaxRetries', retries: clamped });
+          }}
+          onClearEpisodicMemory={() => setEpisodicExamples([])}
+          onChangeTheme={setThemePreference}
+          onRefreshBackendStatus={refreshBackendStatus} onPromptChange={setPrompt}
+          onToggleWebSearch={() => setWebSearchEnabled((v) => !v)} onSendPrompt={handleSendPrompt}
+          onStopStreaming={() => {
+            modalAbortRef.current?.abort();
+            if (engineMode !== 'modal') abortGeneration();
+          }}
           onApproveToolProposal={(msgId, prop, code) =>
             approveToolProposal({
-              messageId: msgId,
-              proposal: prop,
-              editedCode: code,
+              messageId: msgId, proposal: prop, editedCode: code,
+              getAccessToken: integrations.googleAuth.getAccessToken,
+              invalidateToken: integrations.googleAuth.invalidateToken,
+              buildBackupBundle: integrations.buildBackupBundle,
               onSaveTool: (tool) => setCustomTools((prev) => [...prev.filter((t) => t.name !== tool.name), tool]),
-              onVirtualFilesUpdated: setVirtualFiles,
-              updateSession: mutateActiveSession,
-            }).catch((err) => setErrorMessage(err instanceof Error ? err.message : 'Sandboxed tool failed.'))
+              onVirtualFilesUpdated: setVirtualFiles, updateSession: mutateActiveSession,
+            }).catch((err) => setErrorMessage(err instanceof Error ? err.message : 'Tool execution failed.'))
           }
-          onRejectToolProposal={(msgId, propId) =>
-            mutateActiveSession((s) => rejectToolProposal(s, msgId, propId))
-          }
+          onRejectToolProposal={(msgId, propId) => mutateActiveSession((s) => rejectToolProposal(s, msgId, propId))}
         />
       </div>
-      <RenderMobileBottomBar
-        activeTab={activeTab}
-        toolCount={toolCount}
-        documentCount={documentCount}
-        traceCount={traceCount}
-        onSelectTab={setActiveTab}
-      />
+      <RenderMobileBottomBar activeTab={activeTab} toolCount={toolCount} documentCount={documentCount} onSelectTab={setActiveTab} />
+      <RenderConfirmModal request={integrations.confirmRequest} onClose={() => integrations.setConfirmRequest(null)} />
     </div>
   );
 }

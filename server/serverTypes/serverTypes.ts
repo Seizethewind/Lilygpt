@@ -1,3 +1,5 @@
+export type SpecialistProviderMode = 'auto' | 'gemini' | 'router';
+
 export interface ServerAttachedDocument {
   id: string;
   name: string;
@@ -26,12 +28,21 @@ export interface ServerTraceEvent {
   durationMs?: number;
 }
 
+export interface ServerWorkspaceProposal {
+  toolName: 'gmail_send' | 'gmail_trash' | 'drive_backup' | 'drive_delete';
+  targetRuntime: 'gmail-action' | 'drive-action';
+  description: string;
+  args: Record<string, unknown>;
+}
+
 export interface VerifierCheckRequest {
   prompt: string;
   localDraft: string;
   toolTrace: Array<{ label: string; detail: string; status: string }>;
   documents: ServerAttachedDocument[];
-  preferredProvider?: 'auto' | 'gemini' | 'router';
+  preferredProvider?: SpecialistProviderMode;
+  attemptNumber?: number;
+  maxAttempts?: number;
 }
 
 export interface VerifierCheckResponse {
@@ -41,6 +52,24 @@ export interface VerifierCheckResponse {
   hallucinationDetected: boolean;
   issues: string[];
   correctedContent: string;
+  lesson?: string;
+  durationMs: number;
+}
+
+export interface VerifierComposeRequest {
+  prompt: string;
+  finalDraft: string;
+  succeeded: boolean;
+  attemptsUsed: number;
+  maxAttempts: number;
+  issues: string[];
+  preferredProvider?: SpecialistProviderMode;
+}
+
+export interface VerifierComposeResponse {
+  composedMessage: string;
+  provider: 'gemini' | 'router' | 'fallback';
+  modelUsed: string;
   durationMs: number;
 }
 
@@ -69,13 +98,18 @@ export interface ModalStatusResponse {
   model: string;
 }
 
-export interface RuntimeSecrets {
-  modalApiUrl: string;
-  modalApiKeys: string[];
-  modalModel: string;
-  geminiApiKey: string;
-  verifierRouterUrl: string;
-  verifierApiKey: string;
-  verifierModel: string;
+export interface ServerEnvKeyAttempt {
+  index: number;
+  slot: number;
+  key: string;
 }
 
+export interface ServerEnvMaskedEntry {
+  name: string;
+  isPreset: boolean;
+  isSet: boolean;
+  keyCount: number;
+  maskedPreview: string;
+  nextSlot: number;
+  lastUsedSlot: number | null;
+}
