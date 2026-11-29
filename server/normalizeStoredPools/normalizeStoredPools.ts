@@ -19,12 +19,12 @@ function readEntries(value: unknown): ProviderEntry[] {
   return entries;
 }
 
-/** Turns whatever came out of KV into a safe, well-typed pool document. */
+/** Turns whatever came out of KV into a safe, well-typed pool document. Old `modal` data is dropped. */
 export function normalizeStoredPools(raw: unknown): Record<ProviderId, ProviderEntry[]> {
   const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
-    modal: readEntries(source.modal),
-    gemini: readEntries(source.gemini),
     router: readEntries(source.router),
+    verifier: readEntries(source.verifier),
+    gemini: readEntries(source.gemini),
   };
 }

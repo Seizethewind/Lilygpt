@@ -6,7 +6,7 @@ import type {
 
 export const PROVIDER_POOLS_KEY = 'provider-pools-v1';
 
-export const PROVIDER_IDS: ProviderId[] = ['modal', 'gemini', 'router'];
+export const PROVIDER_IDS: ProviderId[] = ['router', 'verifier', 'gemini'];
 
 /**
  * Per-isolate state. `stored` mirrors what is saved in KV (or only memory when no KV is bound).
@@ -19,11 +19,11 @@ export const providerPoolState: {
   loadedAt: number;
 } = {
   kv: null,
-  stored: { modal: [], gemini: [], router: [] },
+  stored: { router: [], verifier: [], gemini: [] },
   rings: {
-    modal: { nextIndex: 0, lastUsedSlot: null },
-    gemini: { nextIndex: 0, lastUsedSlot: null },
     router: { nextIndex: 0, lastUsedSlot: null },
+    verifier: { nextIndex: 0, lastUsedSlot: null },
+    gemini: { nextIndex: 0, lastUsedSlot: null },
   },
   loadedAt: 0,
 };

@@ -1,6 +1,11 @@
-export type ProviderId = 'modal' | 'gemini' | 'router';
+/**
+ * router   - main chat, agent, documents, Gmail and Drive tools (OpenAI-compatible).
+ * verifier - router used for fact-check verification; falls back to the main router pool when empty.
+ * gemini   - final fallback once every router key has failed.
+ */
+export type ProviderId = 'router' | 'verifier' | 'gemini';
 
-/** One saved credential. Modal and Router entries also carry a URL and an optional model. */
+/** One saved credential. Router and Verifier entries also carry a URL and an optional model. */
 export interface ProviderEntry {
   id: string;
   label: string;

@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
+import { resolveVerifierPool } from '../resolveVerifierPool/resolveVerifierPool.ts';
 import type { VerifierCheckRequest } from '../serverTypes/serverTypes.ts';
 import { verifyWithGemini } from '../verifyWithGemini/verifyWithGemini.ts';
 import { verifyWithRouter } from '../verifyWithRouter/verifyWithRouter.ts';
@@ -32,9 +33,11 @@ export async function handleVerifierCheckRequest(
   };
 
   const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
-  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router' }).count > 0;
+  const hasRouter =
+    manageProviderPools({ mode: 'count', provider: resolveVerifierPool() }).count > 0;
 
   try {
+    // Explicit choices stay strict.
     if (payload.preferredProvider === 'router') {
       res.json(await verifyWithRouter(payload));
       return;
@@ -45,9 +48,14 @@ export async function handleVerifierCheckRequest(
       return;
     }
 
-    if (hasRouter && !hasGemini) {
-      res.json(await verifyWithRouter(payload));
-      return;
+    // Auto: router first (every key in the pool is tried), Gemini only as the final fallback.
+    if (hasRouter) {
+      try {
+        res.json(await verifyWithRouter(payload));
+        return;
+      } catch (routerErr) {
+        if (!hasGemini) throw routerErr;
+      }
     }
 
     if (hasGemini) {
@@ -57,7 +65,7 @@ export async function handleVerifierCheckRequest(
 
     res.status(503).json({
       error:
-        'No correction verifier is configured. Add a Gemini or Router entry in Settings > Server Env.',
+        'No correction verifier is configured. Add a Router, Verifier or Gemini entry in Settings > Server Env.',
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Verification check failed.';
