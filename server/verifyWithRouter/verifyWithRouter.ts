@@ -1,28 +1,23 @@
-import { manageServerEnv } from '../serverEnvRegistry/serverEnvRegistry.ts';
+import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import type {
   VerifierCheckRequest,
   VerifierCheckResponse,
 } from '../serverTypes/serverTypes.ts';
-import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
+
+const DEFAULT_ROUTER_MODEL = 'gpt-4o-mini';
 
 export async function verifyWithRouter(
   payload: VerifierCheckRequest
 ): Promise<VerifierCheckResponse> {
   const startedAt = Date.now();
-  const rawUrl = process.env.VERIFIER_ROUTER_URL?.trim();
-  const model = process.env.VERIFIER_MODEL?.trim() || 'gpt-4o-mini';
-  const { attempts } = manageServerEnv({ mode: 'acquireKeys', name: 'VERIFIER_API_KEY' });
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
 
-  if (!rawUrl || attempts.length === 0) {
+  if (attempts.length === 0) {
     throw new Error(
-      'VERIFIER_ROUTER_URL and VERIFIER_API_KEY must be set in Settings > Server Env to use router verification.'
+      'No Router entries configured. Add one in Settings > Server Env to use router verification.'
     );
   }
-
-  const baseUrl = validateRouterUrl(rawUrl);
-  const endpoint = baseUrl.pathname.endsWith('/chat/completions')
-    ? baseUrl.toString()
-    : `${baseUrl.toString().replace(/\/+$/, '')}/chat/completions`;
 
   const attemptLabel =
     payload.attemptNumber && payload.maxAttempts
@@ -38,17 +33,19 @@ export async function verifyWithRouter(
     .map((step, i) => `${i + 1}. [${step.status}] ${step.label}: ${step.detail}`)
     .join('\n');
 
-  let lastError = 'All VERIFIER_API_KEY slots failed.';
+  let lastError = 'All Router entries failed.';
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
+    const { entry } = attempt;
+    const model = entry.model || DEFAULT_ROUTER_MODEL;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 25000);
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch(buildRouterEndpoint(entry.url ?? ''), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${attempt.key}`,
+          Authorization: `Bearer ${entry.apiKey}`,
         },
         signal: controller.signal,
         body: JSON.stringify({
@@ -75,13 +72,13 @@ export async function verifyWithRouter(
       });
 
       if (!response.ok) {
-        lastError = `Router verifier slot ${attempt.slot} returned HTTP ${response.status}.`;
+        lastError = `Router "${entry.label}" returned HTTP ${response.status}.`;
         const retryable = [401, 403, 408, 429, 500, 502, 503, 504].includes(response.status);
         if (retryable && i + 1 < attempts.length) continue;
         throw new Error(lastError);
       }
 
-      manageServerEnv({ mode: 'commitKey', name: 'VERIFIER_API_KEY', usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
       const data = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
@@ -105,7 +102,7 @@ export async function verifyWithRouter(
         durationMs: Date.now() - startedAt,
       };
     } catch (err) {
-      lastError = err instanceof Error ? err.message : `Router slot ${attempt.slot} failed.`;
+      lastError = err instanceof Error ? err.message : `Router "${entry.label}" failed.`;
       if (i + 1 >= attempts.length) throw new Error(lastError);
     } finally {
       clearTimeout(timeout);

@@ -1,29 +1,19 @@
 import type { Request, Response } from 'express';
-import { manageModalKeyRing } from '../modalKeyRing/modalKeyRing.ts';
-import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import type { ModalStatusResponse } from '../serverTypes/serverTypes.ts';
-import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
 
-export function handleModalStatusRequest(req: Request, res: Response): void {
-  const secrets = resolveRuntimeSecrets(req);
-  let urlConfigured = false;
-  if (secrets.modalApiUrl) {
-    try {
-      validateRouterUrl(secrets.modalApiUrl, 'MODAL_API_URL');
-      urlConfigured = true;
-    } catch {
-      urlConfigured = false;
-    }
-  }
+export function handleModalStatusRequest(_req: Request, res: Response): void {
+  const { pools } = manageProviderPools({ mode: 'list' });
+  const modal = pools.find((pool) => pool.provider === 'modal');
+  const entries = modal?.entries ?? [];
 
-  const { status } = manageModalKeyRing({ mode: 'status' }, secrets.modalApiKeys);
   const payload: ModalStatusResponse = {
-    configured: urlConfigured && status.keyCount > 0,
-    urlConfigured,
-    keyCount: status.keyCount,
-    nextSlot: status.nextSlot,
-    lastUsedSlot: status.lastUsedSlot,
-    model: secrets.modalModel,
+    configured: entries.length > 0,
+    urlConfigured: entries.some((entry) => Boolean(entry.url)),
+    keyCount: entries.length,
+    nextSlot: modal?.nextSlot ?? 1,
+    lastUsedSlot: modal?.lastUsedSlot ?? null,
+    model: entries[0]?.model || 'Qwen/Qwen3-0.6B',
   };
 
   res.json(payload);

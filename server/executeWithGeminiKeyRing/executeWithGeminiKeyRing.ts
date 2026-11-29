@@ -1,6 +1,6 @@
 import type { GoogleGenAI } from '@google/genai';
 import { createGeminiClient } from '../createGeminiClient/createGeminiClient.ts';
-import { manageServerEnv } from '../serverEnvRegistry/serverEnvRegistry.ts';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 
 function isRetryableGeminiError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? '');
@@ -11,10 +11,10 @@ export async function executeWithGeminiKeyRing<T>(
   operation: (ai: GoogleGenAI) => Promise<T>,
   signal?: AbortSignal
 ): Promise<T> {
-  const { attempts } = manageServerEnv({ mode: 'acquireKeys', name: 'GEMINI_API_KEY' });
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'gemini' });
   if (attempts.length === 0) {
     throw new Error(
-      'GEMINI_API_KEY is not configured. Add key(s) in Settings > Server Env to run LilyAi.'
+      'No Gemini entries configured. Add one in Settings > Server Env to run LilyAi.'
     );
   }
 
@@ -23,8 +23,8 @@ export async function executeWithGeminiKeyRing<T>(
     if (signal?.aborted) throw new Error('Request aborted.');
     const attempt = attempts[i];
     try {
-      const result = await operation(createGeminiClient(attempt.key));
-      manageServerEnv({ mode: 'commitKey', name: 'GEMINI_API_KEY', usedIndex: attempt.index });
+      const result = await operation(createGeminiClient(attempt.entry.apiKey));
+      manageProviderPools({ mode: 'commit', provider: 'gemini', usedIndex: attempt.index });
       return result;
     } catch (err) {
       if (signal?.aborted) throw err;
@@ -34,5 +34,5 @@ export async function executeWithGeminiKeyRing<T>(
     }
   }
 
-  throw lastError instanceof Error ? lastError : new Error('All GEMINI_API_KEY slots failed.');
+  throw lastError instanceof Error ? lastError : new Error('All Gemini entries failed.');
 }

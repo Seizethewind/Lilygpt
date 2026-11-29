@@ -1,6 +1,7 @@
+import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
 import { buildRouterMessages, buildRouterTools } from '../buildRouterChatPayload/buildRouterChatPayload.ts';
 import { dispatchSpecialistToolCall } from '../dispatchSpecialistToolCall/dispatchSpecialistToolCall.ts';
-import { manageServerEnv } from '../serverEnvRegistry/serverEnvRegistry.ts';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import type {
   ServerAttachedDocument,
   ServerChatMessage,
@@ -8,7 +9,8 @@ import type {
   ServerTraceEvent,
   ServerWorkspaceProposal,
 } from '../serverTypes/serverTypes.ts';
-import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
+
+const DEFAULT_ROUTER_MODEL = 'gpt-4o-mini';
 
 interface RouterCompletionResponse {
   choices?: Array<{
@@ -20,30 +22,41 @@ interface RouterCompletionResponse {
 }
 
 async function fetchRouterTurn(params: {
-  endpoint: string;
-  model: string;
   messages: Array<Record<string, unknown>>;
   tools: unknown[];
   signal: AbortSignal;
-}): Promise<RouterCompletionResponse> {
-  const { attempts } = manageServerEnv({ mode: 'acquireKeys', name: 'VERIFIER_API_KEY' });
+}): Promise<{ data: RouterCompletionResponse; model: string }> {
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
   if (attempts.length === 0) {
-    throw new Error('VERIFIER_API_KEY is empty. Configure it in Server Env.');
+    throw new Error('No Router entries configured. Add one in Settings > Server Env.');
   }
-  let lastErr = 'All Router API keys failed.';
+
+  let lastErr = 'All Router entries failed.';
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
-    const res = await fetch(params.endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${attempt.key}` },
-      signal: params.signal,
-      body: JSON.stringify({ model: params.model, messages: params.messages, tools: params.tools }),
-    });
-    if (res.ok) {
-      manageServerEnv({ mode: 'commitKey', name: 'VERIFIER_API_KEY', usedIndex: attempt.index });
-      return (await res.json()) as RouterCompletionResponse;
+    const { entry } = attempt;
+    const model = entry.model || DEFAULT_ROUTER_MODEL;
+
+    let res: Response;
+    try {
+      res = await fetch(buildRouterEndpoint(entry.url ?? ''), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.apiKey}` },
+        signal: params.signal,
+        body: JSON.stringify({ model, messages: params.messages, tools: params.tools }),
+      });
+    } catch (err) {
+      if (params.signal.aborted) throw err;
+      lastErr = `Router "${entry.label}" failed: ${err instanceof Error ? err.message : 'request error'}.`;
+      if (i + 1 >= attempts.length) throw new Error(lastErr);
+      continue;
     }
-    lastErr = `Router slot ${attempt.slot} returned HTTP ${res.status}.`;
+
+    if (res.ok) {
+      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
+      return { data: (await res.json()) as RouterCompletionResponse, model };
+    }
+    lastErr = `Router "${entry.label}" returned HTTP ${res.status}.`;
     if (![401, 403, 408, 429, 500, 502, 503, 504].includes(res.status) || i + 1 >= attempts.length) {
       throw new Error(lastErr);
     }
@@ -62,16 +75,9 @@ export async function runRouterAgentTurn(params: {
   onSources: (sources: ServerGroundingSource[]) => void;
   onProposal: (proposal: ServerWorkspaceProposal) => void;
 }): Promise<void> {
-  const rawUrl = process.env.VERIFIER_ROUTER_URL?.trim();
-  const model = process.env.VERIFIER_MODEL?.trim() || 'gpt-4o-mini';
-  if (!rawUrl || !process.env.VERIFIER_API_KEY?.trim()) {
-    throw new Error('VERIFIER_ROUTER_URL and VERIFIER_API_KEY must be set in Server Env to route to Router.');
+  if (manageProviderPools({ mode: 'count', provider: 'router' }).count === 0) {
+    throw new Error('Add a Router entry (label, key, URL) in Settings > Server Env to route to Router.');
   }
-
-  const baseUrl = validateRouterUrl(rawUrl);
-  const endpoint = baseUrl.pathname.endsWith('/chat/completions')
-    ? baseUrl.toString()
-    : `${baseUrl.toString().replace(/\/+$/, '')}/chat/completions`;
 
   const workingMessages = buildRouterMessages(params.messages, params.documents, params.webSearchEnabled);
   const tools = buildRouterTools(params.webSearchEnabled);
@@ -84,14 +90,12 @@ export async function runRouterAgentTurn(params: {
     params.onTrace({
       id: thinkId,
       type: 'thinking',
-      label: `Router (${model}) · Step ${step + 1}`,
+      label: `Router · Step ${step + 1}`,
       detail: params.webSearchEnabled ? 'Processing with web search and tools' : 'Processing specialist request',
       status: 'running',
     });
 
-    const responseData = await fetchRouterTurn({
-      endpoint,
-      model,
+    const { data: responseData, model } = await fetchRouterTurn({
       messages: workingMessages,
       tools,
       signal: params.signal,
