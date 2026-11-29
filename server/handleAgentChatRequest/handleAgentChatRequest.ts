@@ -9,14 +9,21 @@ import type {
   SpecialistProviderMode,
 } from '../serverTypes/serverTypes.ts';
 
-function resolveProvider(preferred: SpecialistProviderMode): 'gemini' | 'router' {
-  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
-  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router' }).count > 0;
+type RunnerId = 'router' | 'gemini';
 
-  if (preferred === 'router') return 'router';
-  if (preferred === 'gemini') return 'gemini';
-  if (!hasGemini && hasRouter) return 'router';
-  return 'gemini';
+/**
+ * Auto mode: the router runs first (it tries every key itself) and Gemini is the final fallback.
+ * An explicit router or gemini choice stays strict.
+ */
+function planProviders(preferred: SpecialistProviderMode): RunnerId[] {
+  if (preferred === 'router') return ['router'];
+  if (preferred === 'gemini') return ['gemini'];
+
+  const plan: RunnerId[] = [];
+  if (manageProviderPools({ mode: 'count', provider: 'router' }).count > 0) plan.push('router');
+  if (manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0) plan.push('gemini');
+  // Nothing configured: run the router so the error tells the user to add a Router entry.
+  return plan.length > 0 ? plan : ['router'];
 }
 
 export async function handleAgentChatRequest(req: Request, res: Response): Promise<void> {
@@ -47,7 +54,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
   const documents = Array.isArray(body.documents) ? body.documents : [];
   const webSearchEnabled = body.webSearchEnabled !== false;
   const preferredProvider = body.preferredProvider ?? 'auto';
-  const chosenProvider = resolveProvider(preferredProvider);
+  const plan = planProviders(preferredProvider);
 
   const authHeader = req.headers.authorization;
   const googleAccessToken =
@@ -71,20 +78,45 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
     }
   };
 
+  // Once text or a proposal has reached the user, a fallback would duplicate it, so we stop falling back.
+  let emittedOutput = false;
+
   try {
-    const runner = chosenProvider === 'router' ? runRouterAgentTurn : runAgentTurn;
-    await runner({
-      messages,
-      documents,
-      webSearchEnabled,
-      googleAccessToken,
-      signal: abortController.signal,
-      onTrace: (trace) => emitEvent('trace', trace),
-      onDelta: (text) => emitEvent('delta', { text }),
-      onSources: (sources) => emitEvent('sources', { sources }),
-      onProposal: (proposal) => emitEvent('proposal', proposal),
-    });
-    emitEvent('done', { ok: true, provider: chosenProvider });
+    for (let i = 0; i < plan.length; i++) {
+      const provider = plan[i];
+      const runner = provider === 'router' ? runRouterAgentTurn : runAgentTurn;
+      try {
+        await runner({
+          messages,
+          documents,
+          webSearchEnabled,
+          googleAccessToken,
+          signal: abortController.signal,
+          onTrace: (trace) => emitEvent('trace', trace),
+          onDelta: (text) => {
+            emittedOutput = true;
+            emitEvent('delta', { text });
+          },
+          onSources: (sources) => emitEvent('sources', { sources }),
+          onProposal: (proposal) => {
+            emittedOutput = true;
+            emitEvent('proposal', proposal);
+          },
+        });
+        emitEvent('done', { ok: true, provider });
+        break;
+      } catch (err) {
+        if (abortController.signal.aborted) break;
+        if (emittedOutput || i + 1 >= plan.length) throw err;
+        emitEvent('trace', {
+          id: `fallback-${provider}-${Date.now()}`,
+          type: 'thinking',
+          label: 'Router unavailable · switching to Gemini',
+          detail: err instanceof Error ? err.message : 'All Router keys failed.',
+          status: 'completed',
+        });
+      }
+    }
   } catch (err) {
     if (!abortController.signal.aborted) {
       const rawMessage = err instanceof Error ? err.message : 'Unexpected agent error.';

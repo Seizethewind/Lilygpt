@@ -79,17 +79,17 @@ export interface VerifierBackendStatus {
   routerModel: string;
 }
 
-export interface ModalChatMessage {
+export interface RouterChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
-export interface ModalChatRequest {
-  messages: ModalChatMessage[];
+export interface RouterChatRequest {
+  messages: RouterChatMessage[];
   maxNewTokens?: number;
 }
 
-export interface ModalStatusResponse {
+export interface RouterStatusResponse {
   configured: boolean;
   urlConfigured: boolean;
   keyCount: number;

@@ -1,6 +1,6 @@
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
-import { handleModalChatRequest } from '../handleModalChatRequest/handleModalChatRequest.ts';
-import { handleModalStatusRequest } from '../handleModalStatusRequest/handleModalStatusRequest.ts';
+import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
+import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
@@ -70,12 +70,12 @@ export default {
       return runExpressHandlerInWorker(request, handleVerifierComposeRequest);
     }
 
-    if (pathname === '/api/modal/status' && method === 'GET') {
-      return runExpressHandlerInWorker(request, handleModalStatusRequest);
+    if (pathname === '/api/router/status' && method === 'GET') {
+      return runExpressHandlerInWorker(request, handleRouterStatusRequest);
     }
 
-    if (pathname === '/api/modal/chat' && method === 'POST') {
-      return runExpressHandlerInWorker(request, handleModalChatRequest);
+    if (pathname === '/api/router/chat' && method === 'POST') {
+      return runExpressHandlerInWorker(request, handleRouterChatRequest);
     }
 
     if (pathname === '/api/agent/chat' && method === 'POST') {
