@@ -1,5 +1,6 @@
 import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
+import { resolveVerifierPool } from '../resolveVerifierPool/resolveVerifierPool.ts';
 import type {
   VerifierCheckRequest,
   VerifierCheckResponse,
@@ -11,7 +12,8 @@ export async function verifyWithRouter(
   payload: VerifierCheckRequest
 ): Promise<VerifierCheckResponse> {
   const startedAt = Date.now();
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
+  const pool = resolveVerifierPool();
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: pool });
 
   if (attempts.length === 0) {
     throw new Error(
@@ -78,7 +80,7 @@ export async function verifyWithRouter(
         throw new Error(lastError);
       }
 
-      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: pool, usedIndex: attempt.index });
       const data = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };

@@ -1,6 +1,7 @@
 import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
 import { executeWithGeminiKeyRing } from '../executeWithGeminiKeyRing/executeWithGeminiKeyRing.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
+import { resolveVerifierPool } from '../resolveVerifierPool/resolveVerifierPool.ts';
 import type {
   VerifierComposeRequest,
   VerifierComposeResponse,
@@ -46,7 +47,8 @@ function buildComposePrompt(req: VerifierComposeRequest): string {
 
 async function composeViaRouter(req: VerifierComposeRequest): Promise<VerifierComposeResponse> {
   const startedAt = Date.now();
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
+  const pool = resolveVerifierPool();
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: pool });
   if (attempts.length === 0) throw new Error('Router not configured');
 
   for (const attempt of attempts) {
@@ -62,7 +64,7 @@ async function composeViaRouter(req: VerifierComposeRequest): Promise<VerifierCo
         }),
       });
       if (!res.ok) continue;
-      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: pool, usedIndex: attempt.index });
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       const text = data.choices?.[0]?.message?.content?.trim();
       if (text) {
@@ -85,16 +87,23 @@ export async function composeVerificationOutcome(
 ): Promise<VerifierComposeResponse> {
   const startedAt = Date.now();
   const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
-  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router' }).count > 0;
+  const hasRouter =
+    manageProviderPools({ mode: 'count', provider: resolveVerifierPool() }).count > 0;
 
-  const preferRouter =
-    req.preferredProvider === 'router' || (req.preferredProvider !== 'gemini' && !hasGemini && hasRouter);
+  // Router first; Gemini only as the final fallback. Explicit choices stay strict.
+  const tryRouter = req.preferredProvider !== 'gemini' && hasRouter;
+  const tryGemini = req.preferredProvider !== 'router' && hasGemini;
 
-  try {
-    if (preferRouter && hasRouter) {
+  if (tryRouter) {
+    try {
       return await composeViaRouter(req);
+    } catch {
+      // Fall through to Gemini, then the deterministic report.
     }
-    if (hasGemini) {
+  }
+
+  if (tryGemini) {
+    try {
       const response = await executeWithGeminiKeyRing((ai) =>
         ai.models.generateContent({
           model: 'gemini-4-hydrogen',
@@ -110,9 +119,9 @@ export async function composeVerificationOutcome(
           durationMs: Date.now() - startedAt,
         };
       }
+    } catch {
+      // Fall back cleanly to deterministic outcome report below.
     }
-  } catch {
-    // Fall back cleanly to deterministic outcome report below.
   }
 
   return {

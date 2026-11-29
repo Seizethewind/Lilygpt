@@ -1,20 +1,20 @@
 import type { Request, Response } from 'express';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
-import type { ModalChatMessage, ModalChatRequest } from '../serverTypes/serverTypes.ts';
-import { streamModalChat } from '../streamModalChat/streamModalChat.ts';
+import type { RouterChatMessage, RouterChatRequest } from '../serverTypes/serverTypes.ts';
+import { streamRouterChat } from '../streamRouterChat/streamRouterChat.ts';
 
-export async function handleModalChatRequest(req: Request, res: Response): Promise<void> {
+export async function handleRouterChatRequest(req: Request, res: Response): Promise<void> {
   const user = await requireFirebaseUser(req, res);
   if (!user) return;
 
-  const body = req.body as Partial<ModalChatRequest>;
+  const body = req.body as Partial<RouterChatRequest>;
   if (!Array.isArray(body?.messages) || body.messages.length === 0) {
     res.status(400).json({ error: 'At least one chat message is required.' });
     return;
   }
 
-  const messages: ModalChatMessage[] = body.messages.filter(
-    (m): m is ModalChatMessage =>
+  const messages: RouterChatMessage[] = body.messages.filter(
+    (m): m is RouterChatMessage =>
       Boolean(m) &&
       (m.role === 'system' || m.role === 'user' || m.role === 'assistant') &&
       typeof m.content === 'string'
@@ -47,7 +47,7 @@ export async function handleModalChatRequest(req: Request, res: Response): Promi
   };
 
   try {
-    await streamModalChat({
+    await streamRouterChat({
       messages,
       maxNewTokens,
       signal: abortController.signal,
@@ -58,7 +58,7 @@ export async function handleModalChatRequest(req: Request, res: Response): Promi
     emit('done', { ok: true });
   } catch (err) {
     if (!abortController.signal.aborted) {
-      const message = err instanceof Error ? err.message : 'Modal GPU proxy failed.';
+      const message = err instanceof Error ? err.message : 'Router chat failed.';
       emit('error', { error: message });
     }
   } finally {

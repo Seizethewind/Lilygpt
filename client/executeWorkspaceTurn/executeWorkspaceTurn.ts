@@ -12,7 +12,7 @@ export async function executeWorkspaceTurn(params: {
   episodicExamples: EpisodicExample[];
   verifierMode: VerifierProviderMode;
   maxVerificationRetries: number;
-  routedVia: 'local' | 'modal';
+  routedVia: 'local' | 'router';
   signal?: AbortSignal;
   getAccessToken: () => string | null;
   invalidateToken: () => void;

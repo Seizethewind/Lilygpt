@@ -10,6 +10,7 @@ function splitList(raw: string | undefined): string[] {
 /**
  * Reads credentials still supplied as plain environment variables (wrangler secrets, .env).
  * They show up as read-only entries so existing deployments keep working.
+ * The verifier pool has no environment variables: configure it in Settings > Server Env.
  */
 export function readLegacyEnvEntries(provider: ProviderId): ProviderEntry[] {
   if (provider === 'gemini') {
@@ -20,18 +21,7 @@ export function readLegacyEnvEntries(provider: ProviderId): ProviderEntry[] {
     }));
   }
 
-  if (provider === 'modal') {
-    const url = process.env.MODAL_API_URL?.trim();
-    if (!url) return [];
-    const model = process.env.MODAL_MODEL?.trim() || undefined;
-    return splitList(process.env.MODAL_API_KEYS).map((apiKey, i) => ({
-      id: `env-modal-${i + 1}`,
-      label: `env key ${i + 1}`,
-      apiKey,
-      url,
-      model,
-    }));
-  }
+  if (provider === 'verifier') return [];
 
   const url = process.env.VERIFIER_ROUTER_URL?.trim();
   if (!url) return [];

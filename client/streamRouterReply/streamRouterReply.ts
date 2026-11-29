@@ -1,14 +1,14 @@
 import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
 import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
-export async function streamModalReply(params: {
+export async function streamRouterReply(params: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
   maxNewTokens?: number;
   signal: AbortSignal;
   onToken: (fullText: string) => void;
   onStatus?: (detail: string) => void;
 }): Promise<string> {
-  const response = await fetch('/api/modal/chat', {
+  const response = await fetch('/api/router/chat', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -24,7 +24,7 @@ export async function streamModalReply(params: {
 
   if (!response.ok || !response.body) {
     const errPayload = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(errPayload?.error || `Modal proxy failed with HTTP ${response.status}.`);
+    throw new Error(errPayload?.error || `Router proxy failed with HTTP ${response.status}.`);
   }
 
   const reader = response.body.getReader();
@@ -66,7 +66,7 @@ export async function streamModalReply(params: {
         accumulated += data.text;
         params.onToken(accumulated);
       } else if (currentEvent === 'error') {
-        throw new Error(data.error || 'Modal streaming error.');
+        throw new Error(data.error || 'Router streaming error.');
       }
     }
   }

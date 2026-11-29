@@ -26,10 +26,10 @@ export function RenderWorkspaceShell() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const {
     sessions, setSessions, customTools, setCustomTools, episodicExamples, setEpisodicExamples,
-    virtualFiles, setVirtualFiles, vaultStats, verifierStatus, modalStatus, refreshModalStatus, refreshBackendStatus, clearFileVault,
+    virtualFiles, setVirtualFiles, vaultStats, verifierStatus, routerStatus, refreshRouterStatus, refreshBackendStatus, clearFileVault,
   } = useWorkspacePersistence(setErrorMessage);
-  const [engineMode, setEngineMode] = useState<ComputeEngineMode>('modal');
-  const modalAbortRef = useRef<AbortController | null>(null);
+  const [engineMode, setEngineMode] = useState<ComputeEngineMode>('router');
+  const abortRef = useRef<AbortController | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string>(() => sessions[0].id);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('workspace');
   const [prompt, setPrompt] = useState('');
@@ -84,7 +84,7 @@ export function RenderWorkspaceShell() {
       await dispatchWorkspacePrompt({
         engineMode, session: activeSession, text, webSearchEnabled, customTools, episodicExamples,
         verifierMode, maxVerificationRetries, modelState, loadModel, localGenerateText: generateText,
-        modalAbortRef, getAccessToken: integrations.googleAuth.getAccessToken,
+        abortRef, getAccessToken: integrations.googleAuth.getAccessToken,
         invalidateToken: integrations.googleAuth.invalidateToken, updateSession: mutateActiveSession,
         onAssistantMessageCreated: () => {},
         onSaveEpisodic: (example) => setEpisodicExamples((prev) => appendEpisodicExample(prev, example)),
@@ -96,7 +96,7 @@ export function RenderWorkspaceShell() {
       integrations.notifyTaskStatus('Failed', text.slice(0, 48), msg);
     } finally {
       setIsStreaming(false);
-      if (engineMode === 'modal') refreshModalStatus();
+      if (engineMode === 'router') refreshRouterStatus();
     }
   };
 
@@ -130,7 +130,7 @@ export function RenderWorkspaceShell() {
           activeTab={activeTab} activeSession={activeSession} errorMessage={errorMessage}
           customTools={customTools} virtualFiles={virtualFiles} runtimeState={runtimeState}
           prompt={prompt} webSearchEnabled={webSearchEnabled} isStreaming={isStreaming}
-          engineMode={engineMode} modalStatus={modalStatus} vaultStats={vaultStats}
+          engineMode={engineMode} routerStatus={routerStatus} vaultStats={vaultStats}
           presets={presets} modelState={modelState} verifierMode={verifierMode}
           verifierStatus={verifierStatus} maxVerificationRetries={maxVerificationRetries}
           episodicMemoryCount={episodicExamples.length} themePreference={themePreference}
@@ -169,8 +169,8 @@ export function RenderWorkspaceShell() {
           onRefreshBackendStatus={refreshBackendStatus} onPromptChange={setPrompt}
           onToggleWebSearch={() => setWebSearchEnabled((v) => !v)} onSendPrompt={handleSendPrompt}
           onStopStreaming={() => {
-            modalAbortRef.current?.abort();
-            if (engineMode !== 'modal') abortGeneration();
+            abortRef.current?.abort();
+            if (engineMode !== 'router') abortGeneration();
           }}
           onApproveToolProposal={(msgId, prop, code) =>
             approveToolProposal({

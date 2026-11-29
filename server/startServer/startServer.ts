@@ -2,8 +2,8 @@ import path from 'node:path';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
-import { handleModalChatRequest } from '../handleModalChatRequest/handleModalChatRequest.ts';
-import { handleModalStatusRequest } from '../handleModalStatusRequest/handleModalStatusRequest.ts';
+import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
+import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
@@ -38,8 +38,8 @@ export async function startServer(): Promise<void> {
   app.get('/api/verifier/status', handleVerifierStatusRequest);
   app.post('/api/verifier/check', handleVerifierCheckRequest);
   app.post('/api/verifier/compose', handleVerifierComposeRequest);
-  app.get('/api/modal/status', handleModalStatusRequest);
-  app.post('/api/modal/chat', handleModalChatRequest);
+  app.get('/api/router/status', handleRouterStatusRequest);
+  app.post('/api/router/chat', handleRouterChatRequest);
   app.post('/api/agent/chat', handleAgentChatRequest);
 
   const isProduction = process.env.NODE_ENV === 'production';

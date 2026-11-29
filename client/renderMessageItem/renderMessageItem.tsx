@@ -7,7 +7,7 @@ import { RenderToolProposalCard } from '../renderToolProposalCard/renderToolProp
 function formatRouteLabel(routedVia?: ChatMessage['routedVia']): string | null {
   if (routedVia === 'gemini') return 'Gemini 4 Hydrogen';
   if (routedVia === 'router') return 'Router';
-  if (routedVia === 'modal') return 'Cloud GPU';
+  if (routedVia === 'modal') return 'Cloud GPU (legacy)';
   if (routedVia === 'local') return 'Local WebGPU';
   return null;
 }

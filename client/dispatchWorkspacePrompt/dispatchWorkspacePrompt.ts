@@ -10,7 +10,7 @@ import type {
 import { executeWorkspaceTurn } from '../executeWorkspaceTurn/executeWorkspaceTurn.ts';
 import { shouldRouteToSpecialist } from '../shouldRouteToSpecialist/shouldRouteToSpecialist.ts';
 import { streamAgentReply } from '../streamAgentReply/streamAgentReply.ts';
-import { streamModalReply } from '../streamModalReply/streamModalReply.ts';
+import { streamRouterReply } from '../streamRouterReply/streamRouterReply.ts';
 
 export async function dispatchWorkspacePrompt(params: {
   engineMode: ComputeEngineMode;
@@ -27,7 +27,7 @@ export async function dispatchWorkspacePrompt(params: {
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
     onToken: (fullText: string) => void
   ) => Promise<string>;
-  modalAbortRef: { current: AbortController | null };
+  abortRef: { current: AbortController | null };
   getAccessToken: () => string | null;
   invalidateToken: () => void;
   updateSession: (updater: (session: AgentSession) => AgentSession) => void;
@@ -40,14 +40,15 @@ export async function dispatchWorkspacePrompt(params: {
   });
 
   if (routing.useSpecialist) {
-    params.modalAbortRef.current?.abort();
+    params.abortRef.current?.abort();
     const controller = new AbortController();
-    params.modalAbortRef.current = controller;
+    params.abortRef.current = controller;
 
     const now = new Date().toISOString();
     const userMessageId = `msg-user-${Date.now()}`;
     const assistantMessageId = `msg-ai-${Date.now() + 1}`;
-    const routedVia = params.verifierMode === 'router' ? 'router' : 'gemini';
+    // Router takes every specialist turn first; the server falls back to Gemini only when all router keys fail.
+    const routedVia = params.verifierMode === 'gemini' ? 'gemini' : 'router';
 
     const userMsg: ChatMessage = {
       id: userMessageId, role: 'user', content: params.text, createdAt: now, traceSteps: [], sources: [],
@@ -127,13 +128,13 @@ export async function dispatchWorkspacePrompt(params: {
   }
 
   let activeGenerator = params.localGenerateText;
-  params.modalAbortRef.current?.abort();
+  params.abortRef.current?.abort();
   const localController = new AbortController();
-  params.modalAbortRef.current = localController;
+  params.abortRef.current = localController;
 
-  if (params.engineMode === 'modal') {
+  if (params.engineMode === 'router') {
     activeGenerator = (msgs, onToken) =>
-      streamModalReply({ messages: msgs, signal: localController.signal, onToken });
+      streamRouterReply({ messages: msgs, signal: localController.signal, onToken });
   } else if (params.modelState.status !== 'ready') {
     const loaded = await params.loadModel();
     if (!loaded) return;
@@ -146,7 +147,7 @@ export async function dispatchWorkspacePrompt(params: {
     episodicExamples: params.episodicExamples,
     verifierMode: params.verifierMode,
     maxVerificationRetries: params.maxVerificationRetries,
-    routedVia: params.engineMode === 'modal' ? 'modal' : 'local',
+    routedVia: params.engineMode === 'router' ? 'router' : 'local',
     signal: localController.signal,
     getAccessToken: params.getAccessToken,
     invalidateToken: params.invalidateToken,

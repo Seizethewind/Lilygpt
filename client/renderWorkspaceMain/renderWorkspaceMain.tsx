@@ -7,8 +7,8 @@ import type {
   LocalModelPreset,
   LocalModelPresetId,
   LocalModelState,
-  ModalStatusInfo,
   PendingToolProposal,
+  RouterStatusInfo,
   StorageVaultStats,
   ThemePreference,
   VerifierProviderMode,
@@ -35,7 +35,7 @@ export function RenderWorkspaceMain(props: {
   webSearchEnabled: boolean;
   isStreaming: boolean;
   engineMode: ComputeEngineMode;
-  modalStatus: ModalStatusInfo;
+  routerStatus: RouterStatusInfo;
   vaultStats: StorageVaultStats;
   presets: LocalModelPreset[];
   modelState: LocalModelState;
@@ -90,7 +90,7 @@ export function RenderWorkspaceMain(props: {
 
       {props.activeTab === 'settings' && (
         <RenderSettingsView
-          modalStatus={props.modalStatus}
+          routerStatus={props.routerStatus}
           verifierStatus={props.verifierStatus}
           themePreference={props.themePreference}
           engineMode={props.engineMode}

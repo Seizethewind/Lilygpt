@@ -1,4 +1,4 @@
-export type ProviderId = 'modal' | 'gemini' | 'router';
+export type ProviderId = 'router' | 'verifier' | 'gemini';
 
 export interface ProviderEntryView {
   id: string;
