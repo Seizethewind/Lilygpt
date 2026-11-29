@@ -17,6 +17,11 @@
       "/api/*"
     ]
   },
+  "kv_namespaces": [
+    {
+      "binding": "LILY_ENV"
+    }
+  ],
   "observability": {
     "enabled": true
   }
