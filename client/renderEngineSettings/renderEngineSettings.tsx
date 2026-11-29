@@ -19,7 +19,7 @@ export function RenderEngineSettings(props: {
   onChangeMaxRetries: (retries: number) => void;
   onClearEpisodicMemory: () => void;
 }) {
-  const geminiLabel = props.verifierStatus.geminiConfigured ? 'Gemini: Ready' : 'Gemini: Unset';
+  const geminiLabel = props.verifierStatus.geminiConfigured ? 'Gemini (fallback): Ready' : 'Gemini (fallback): Unset';
   const routerLabel = props.verifierStatus.routerConfigured
     ? `Router (${props.verifierStatus.routerModel}): Ready`
     : 'Router: Unset';
@@ -32,7 +32,7 @@ export function RenderEngineSettings(props: {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true">
               <rect x="4" y="4" width="16" height="16" rx="2" /><rect x="9" y="9" width="6" height="6" />
             </svg>
-            <span>Local Engine (Chats & Text Docs)</span>
+            <span>Chat Engine (Chats & Text Docs)</span>
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             <span>Memory: {props.episodicMemoryCount}</span>
@@ -49,7 +49,7 @@ export function RenderEngineSettings(props: {
 
         <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 dark:border-[#252A41] bg-slate-100 dark:bg-[#0D0F1A] p-1">
           {([
-            { id: 'modal', label: 'Cloud GPU' },
+            { id: 'router', label: 'Router' },
             { id: 'local-webgpu', label: 'Local WebGPU' },
           ] as const).map((opt) => (
             <button
@@ -119,7 +119,7 @@ export function RenderEngineSettings(props: {
             <span>Fact-Check, Web Search & PDF Specialist</span>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {geminiLabel} <span aria-hidden="true">·</span> {routerLabel}
+            {routerLabel} <span aria-hidden="true">·</span> {geminiLabel}
           </p>
         </div>
 
@@ -143,6 +143,9 @@ export function RenderEngineSettings(props: {
             </button>
           ))}
         </div>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          Auto tries every router key first and uses Gemini only if they all fail.
+        </p>
 
         <div className="flex items-center justify-between gap-3 pt-1">
           <div className="min-w-0">

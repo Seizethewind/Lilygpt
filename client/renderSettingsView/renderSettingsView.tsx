@@ -5,7 +5,7 @@ import type {
   LocalModelPreset,
   LocalModelPresetId,
   LocalModelState,
-  ModalStatusInfo,
+  RouterStatusInfo,
   StorageVaultStats,
   ThemePreference,
   VerifierProviderMode,
@@ -23,7 +23,7 @@ const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; iconPath: strin
 ];
 
 export function RenderSettingsView(props: {
-  modalStatus: ModalStatusInfo;
+  routerStatus: RouterStatusInfo;
   verifierStatus: VerifierStatusInfo;
   themePreference: ThemePreference;
   engineMode: ComputeEngineMode;
@@ -156,21 +156,15 @@ export function RenderSettingsView(props: {
 
         <div className="divide-y divide-slate-100 dark:divide-[#252A41] text-sm">
           <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0">
-            <span className="text-slate-700 dark:text-slate-200">Modal</span>
-            <span className={`text-xs font-medium tabular-nums ${props.modalStatus.configured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
-              {props.modalStatus.configured ? `Ready (${props.modalStatus.keyCount})` : 'Unset'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <span className="text-slate-700 dark:text-slate-200">Gemini</span>
-            <span className={`text-xs font-medium ${props.verifierStatus.geminiConfigured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
-              {props.verifierStatus.geminiConfigured ? 'Ready' : 'Unset'}
+            <span className="text-slate-700 dark:text-slate-200">Router</span>
+            <span className={`text-xs font-medium tabular-nums ${props.routerStatus.configured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
+              {props.routerStatus.configured ? `Ready (${props.routerStatus.keyCount})` : 'Unset'}
             </span>
           </div>
           <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
-            <span className="text-slate-700 dark:text-slate-200">Router</span>
-            <span className={`text-xs font-medium ${props.verifierStatus.routerConfigured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
-              {props.verifierStatus.routerConfigured ? 'Ready' : 'Unset'}
+            <span className="text-slate-700 dark:text-slate-200">Gemini (fallback)</span>
+            <span className={`text-xs font-medium ${props.verifierStatus.geminiConfigured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
+              {props.verifierStatus.geminiConfigured ? 'Ready' : 'Unset'}
             </span>
           </div>
         </div>
