@@ -3,13 +3,13 @@ import type {
   AgentSession,
   CustomTool,
   EpisodicExample,
-  ModalStatusInfo,
+  RouterStatusInfo,
   StorageVaultStats,
   VerifierStatusInfo,
   VirtualFileEntry,
 } from '../agentTypes/agentTypes.ts';
 import { createEmptySession } from '../createEmptySession/createEmptySession.ts';
-import { fetchModalStatus } from '../fetchModalStatus/fetchModalStatus.ts';
+import { fetchRouterStatus } from '../fetchRouterStatus/fetchRouterStatus.ts';
 import { fetchVerifierStatus } from '../fetchVerifierStatus/fetchVerifierStatus.ts';
 import { runIndexedDbVault } from '../indexedDbVault/indexedDbVault.ts';
 import { loadCustomTools } from '../loadCustomTools/loadCustomTools.ts';
@@ -40,13 +40,13 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
     routerConfigured: false,
     routerModel: 'gpt-4o-mini',
   });
-  const [modalStatus, setModalStatus] = useState<ModalStatusInfo>({
+  const [routerStatus, setRouterStatus] = useState<RouterStatusInfo>({
     configured: false,
     urlConfigured: false,
     keyCount: 0,
     nextSlot: 1,
     lastUsedSlot: null,
-    model: 'Qwen/Qwen3-0.6B',
+    model: 'gpt-4o-mini',
   });
 
   useEffect(() => {
@@ -67,7 +67,7 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
 
   useEffect(() => {
     fetchVerifierStatus().then(setVerifierStatus);
-    fetchModalStatus().then(setModalStatus);
+    fetchRouterStatus().then(setRouterStatus);
     Promise.all([
       runIndexedDbVault({ mode: 'loadDocs' }),
       runIndexedDbVault({ mode: 'loadWorkspace' }),
@@ -95,9 +95,9 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
   };
 
   const refreshBackendStatus = async () => {
-    const [verifier, modal] = await Promise.all([fetchVerifierStatus(), fetchModalStatus()]);
+    const [verifier, router] = await Promise.all([fetchVerifierStatus(), fetchRouterStatus()]);
     setVerifierStatus(verifier);
-    setModalStatus(modal);
+    setRouterStatus(router);
   };
 
   return {
@@ -111,8 +111,8 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
     setVirtualFiles,
     vaultStats,
     verifierStatus,
-    modalStatus,
-    refreshModalStatus: () => fetchModalStatus().then(setModalStatus),
+    routerStatus,
+    refreshRouterStatus: () => fetchRouterStatus().then(setRouterStatus),
     refreshBackendStatus,
     clearFileVault,
   };

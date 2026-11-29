@@ -2,7 +2,7 @@ export type WorkspaceTab = 'workspace' | 'documents' | 'tools' | 'settings';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-export type ComputeEngineMode = 'modal' | 'local-webgpu';
+export type ComputeEngineMode = 'router' | 'local-webgpu';
 
 export type LocalModelPresetId = 'qwen3-0.6b' | 'qwen2.5-0.5b' | 'smollm2-135m';
 
@@ -14,7 +14,7 @@ export type ToolExecutionRuntime =
   | 'gmail-action'
   | 'drive-action';
 
-export interface ModalStatusInfo {
+export interface RouterStatusInfo {
   configured: boolean;
   urlConfigured: boolean;
   keyCount: number;
@@ -158,7 +158,8 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   localDraft?: string;
-  routedVia?: 'local' | 'modal' | 'gemini' | 'router';
+  /** 'modal' is only kept so chats saved before the Router takeover still load. */
+  routedVia?: 'local' | 'router' | 'gemini' | 'modal';
   routingReason?: string;
   createdAt: string;
   traceSteps: TraceStep[];
