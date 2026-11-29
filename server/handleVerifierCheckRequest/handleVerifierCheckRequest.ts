@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
-import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
 import type { VerifierCheckRequest } from '../serverTypes/serverTypes.ts';
 import { verifyWithGemini } from '../verifyWithGemini/verifyWithGemini.ts';
 import { verifyWithRouter } from '../verifyWithRouter/verifyWithRouter.ts';
@@ -31,34 +31,33 @@ export async function handleVerifierCheckRequest(
     maxAttempts: typeof body.maxAttempts === 'number' ? body.maxAttempts : undefined,
   };
 
-  const secrets = resolveRuntimeSecrets(req);
-  const hasGemini = Boolean(secrets.geminiApiKey);
-  const hasRouter = Boolean(secrets.verifierRouterUrl && secrets.verifierApiKey);
+  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
+  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router' }).count > 0;
 
   try {
     if (payload.preferredProvider === 'router') {
-      res.json(await verifyWithRouter(payload, secrets));
+      res.json(await verifyWithRouter(payload));
       return;
     }
 
     if (payload.preferredProvider === 'gemini') {
-      res.json(await verifyWithGemini(payload, secrets.geminiApiKey));
+      res.json(await verifyWithGemini(payload));
       return;
     }
 
     if (hasRouter && !hasGemini) {
-      res.json(await verifyWithRouter(payload, secrets));
+      res.json(await verifyWithRouter(payload));
       return;
     }
 
     if (hasGemini) {
-      res.json(await verifyWithGemini(payload, secrets.geminiApiKey));
+      res.json(await verifyWithGemini(payload));
       return;
     }
 
     res.status(503).json({
       error:
-        'No correction verifier is configured. Set GEMINI_API_KEY or VERIFIER_ROUTER_URL + VERIFIER_API_KEY in Settings > Secrets.',
+        'No correction verifier is configured. Add a Gemini or Router entry in Settings > Server Env.',
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Verification check failed.';

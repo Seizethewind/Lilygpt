@@ -1,6 +1,5 @@
 import type { Request, Response } from 'express';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
-import { resolveRuntimeSecrets } from '../resolveRuntimeSecrets/resolveRuntimeSecrets.ts';
 import type { ModalChatMessage, ModalChatRequest } from '../serverTypes/serverTypes.ts';
 import { streamModalChat } from '../streamModalChat/streamModalChat.ts';
 
@@ -51,7 +50,6 @@ export async function handleModalChatRequest(req: Request, res: Response): Promi
     await streamModalChat({
       messages,
       maxNewTokens,
-      secrets: resolveRuntimeSecrets(req),
       signal: abortController.signal,
       onStatus: (detail, slot, totalKeys) => emit('status', { detail, slot, totalKeys }),
       onDelta: (text) => emit('delta', { text }),

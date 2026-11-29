@@ -1,9 +1,11 @@
-import { manageModalKeyRing } from '../modalKeyRing/modalKeyRing.ts';
-import type { ModalChatMessage, RuntimeSecrets } from '../serverTypes/serverTypes.ts';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
+import type { ModalChatMessage } from '../serverTypes/serverTypes.ts';
 import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
 
+const DEFAULT_MODAL_MODEL = 'Qwen/Qwen3-0.6B';
+
 function buildModalEndpoint(rawUrl: string): string {
-  const baseUrl = validateRouterUrl(rawUrl, 'MODAL_API_URL').toString().replace(/\/+$/, '');
+  const baseUrl = validateRouterUrl(rawUrl, 'Modal URL').toString().replace(/\/+$/, '');
   if (baseUrl.endsWith('/chat/completions')) return baseUrl;
   if (baseUrl.endsWith('/v1')) return `${baseUrl}/chat/completions`;
   return `${baseUrl}/v1/chat/completions`;
@@ -12,35 +14,28 @@ function buildModalEndpoint(rawUrl: string): string {
 export async function streamModalChat(params: {
   messages: ModalChatMessage[];
   maxNewTokens: number;
-  secrets: RuntimeSecrets;
   signal: AbortSignal;
   onStatus: (detail: string, slot: number, totalKeys: number) => void;
   onDelta: (text: string) => void;
   onSlotCommitted: (slot: number, totalKeys: number, model: string) => void;
 }): Promise<void> {
-  const rawUrl = params.secrets.modalApiUrl;
-  if (!rawUrl) {
-    throw new Error('Modal API URL is not configured. Add it in Settings > Secrets.');
-  }
-
-  const endpoint = buildModalEndpoint(rawUrl);
-  const model = params.secrets.modalModel;
-  const keyList = params.secrets.modalApiKeys;
-  const { attempts } = manageModalKeyRing({ mode: 'acquire' }, keyList);
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'modal' });
   if (attempts.length === 0) {
-    throw new Error('No Modal API keys configured. Add at least one key in Settings > Secrets.');
+    throw new Error('No Modal entries configured. Add one in Settings > Server Env.');
   }
 
   const totalKeys = attempts.length;
-  let lastError = 'All Modal API keys failed.';
+  let lastError = 'All Modal entries failed.';
 
   for (let i = 0; i < attempts.length; i++) {
     if (params.signal.aborted) return;
     const attempt = attempts[i];
+    const { entry } = attempt;
+    const model = entry.model || DEFAULT_MODAL_MODEL;
     params.onStatus(
       i === 0
-        ? `Calling Modal GPU (Key slot ${attempt.slot} of ${totalKeys})...`
-        : `Previous slot failed. Retrying Modal GPU (Key slot ${attempt.slot} of ${totalKeys})...`,
+        ? `Calling Modal GPU (${entry.label}, slot ${attempt.slot} of ${totalKeys})...`
+        : `Previous entry failed. Retrying Modal GPU (${entry.label}, slot ${attempt.slot} of ${totalKeys})...`,
       attempt.slot,
       totalKeys
     );
@@ -51,11 +46,11 @@ export async function streamModalChat(params: {
     const timeout = setTimeout(() => requestController.abort(), 90000);
 
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch(buildModalEndpoint(entry.url ?? ''), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${attempt.key}`,
+          Authorization: `Bearer ${entry.apiKey}`,
         },
         signal: requestController.signal,
         body: JSON.stringify({
@@ -68,13 +63,13 @@ export async function streamModalChat(params: {
       });
 
       if (!response.ok) {
-        lastError = `Key slot ${attempt.slot} returned HTTP ${response.status}.`;
+        lastError = `Modal "${entry.label}" returned HTTP ${response.status}.`;
         const retryable = [401, 403, 408, 429, 500, 502, 503, 504].includes(response.status);
         if (retryable && i + 1 < attempts.length) continue;
         throw new Error(lastError);
       }
 
-      manageModalKeyRing({ mode: 'commit', usedIndex: attempt.index }, keyList);
+      manageProviderPools({ mode: 'commit', provider: 'modal', usedIndex: attempt.index });
       params.onSlotCommitted(attempt.slot, totalKeys, model);
 
       const contentType = response.headers.get('content-type') ?? '';
@@ -121,9 +116,9 @@ export async function streamModalChat(params: {
       return;
     } catch (err) {
       if (params.signal.aborted) return;
-      lastError = err instanceof Error ? err.message : `Key slot ${attempt.slot} request failed.`;
+      lastError = err instanceof Error ? err.message : `Modal "${entry.label}" request failed.`;
       if (i + 1 >= attempts.length) {
-        throw new Error(`Modal request failed across ${totalKeys} key(s): ${lastError}`);
+        throw new Error(`Modal request failed across ${totalKeys} entries: ${lastError}`);
       }
     } finally {
       clearTimeout(timeout);

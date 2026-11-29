@@ -1,0 +1,60 @@
+import { persistProviderPools } from '../persistProviderPools/persistProviderPools.ts';
+import { PROVIDER_IDS, providerPoolState } from '../providerPoolState/providerPoolState.ts';
+import type { ProviderEntry, ProviderEntryInput } from '../providerPoolTypes/providerPoolTypes.ts';
+import { readLegacyEnvEntries } from '../readLegacyEnvEntries/readLegacyEnvEntries.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
+import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
+
+const MAX_ENTRIES_PER_PROVIDER = 32;
+const MAX_FIELD_LENGTH = 4096;
+
+/** Adds a new entry, or updates the stored entry with the same id. A blank key keeps the old one. */
+export async function saveProviderEntry(input: ProviderEntryInput): Promise<void> {
+  if (!PROVIDER_IDS.includes(input.provider)) throw new Error('Unknown provider.');
+  await syncProviderPools(true);
+
+  const provider = input.provider;
+  const list = providerPoolState.stored[provider];
+  const existing = input.id ? list.find((entry) => entry.id === input.id) : undefined;
+  if (input.id && !existing) {
+    throw new Error('Entry not found. Entries that come from the environment cannot be edited here.');
+  }
+
+  const label = input.label.trim().slice(0, 40);
+  if (!label) throw new Error('Label is required.');
+
+  const apiKey = (input.apiKey ?? '').trim() || existing?.apiKey || '';
+  if (!apiKey) throw new Error('API key is required.');
+  if (apiKey.length > MAX_FIELD_LENGTH) throw new Error('API key is too long.');
+
+  let url: string | undefined;
+  let model: string | undefined;
+  if (provider !== 'gemini') {
+    const rawUrl = (input.url ?? '').trim();
+    if (!rawUrl) throw new Error('URL is required.');
+    validateRouterUrl(rawUrl, `${provider} URL`);
+    url = rawUrl;
+    model = (input.model ?? '').trim().slice(0, 128) || undefined;
+  }
+
+  const taken = [...readLegacyEnvEntries(provider), ...list].some(
+    (entry) => entry.id !== existing?.id && entry.label.toLowerCase() === label.toLowerCase()
+  );
+  if (taken) throw new Error(`Label "${label}" is already used for this provider.`);
+  if (!existing && list.length >= MAX_ENTRIES_PER_PROVIDER) {
+    throw new Error(`A provider can hold at most ${MAX_ENTRIES_PER_PROVIDER} entries.`);
+  }
+
+  const next: ProviderEntry = {
+    id: existing?.id ?? crypto.randomUUID(),
+    label,
+    apiKey,
+    url,
+    model,
+  };
+  providerPoolState.stored[provider] = existing
+    ? list.map((entry) => (entry.id === existing.id ? next : entry))
+    : [...list, next];
+  providerPoolState.rings[provider] = { nextIndex: 0, lastUsedSlot: null };
+  await persistProviderPools();
+}

@@ -1,10 +1,12 @@
+import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
 import { executeWithGeminiKeyRing } from '../executeWithGeminiKeyRing/executeWithGeminiKeyRing.ts';
-import { manageServerEnv } from '../serverEnvRegistry/serverEnvRegistry.ts';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import type {
   VerifierComposeRequest,
   VerifierComposeResponse,
 } from '../serverTypes/serverTypes.ts';
-import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
+
+const DEFAULT_ROUTER_MODEL = 'gpt-4o-mini';
 
 function buildFallbackMessage(req: VerifierComposeRequest): string {
   if (req.succeeded) {
@@ -44,36 +46,35 @@ function buildComposePrompt(req: VerifierComposeRequest): string {
 
 async function composeViaRouter(req: VerifierComposeRequest): Promise<VerifierComposeResponse> {
   const startedAt = Date.now();
-  const rawUrl = process.env.VERIFIER_ROUTER_URL?.trim();
-  const model = process.env.VERIFIER_MODEL?.trim() || 'gpt-4o-mini';
-  const { attempts } = manageServerEnv({ mode: 'acquireKeys', name: 'VERIFIER_API_KEY' });
-  if (!rawUrl || attempts.length === 0) throw new Error('Router not configured');
-
-  const baseUrl = validateRouterUrl(rawUrl);
-  const endpoint = baseUrl.pathname.endsWith('/chat/completions')
-    ? baseUrl.toString()
-    : `${baseUrl.toString().replace(/\/+$/, '')}/chat/completions`;
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
+  if (attempts.length === 0) throw new Error('Router not configured');
 
   for (const attempt of attempts) {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${attempt.key}` },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content: buildComposePrompt(req) }],
-      }),
-    });
-    if (!res.ok) continue;
-    manageServerEnv({ mode: 'commitKey', name: 'VERIFIER_API_KEY', usedIndex: attempt.index });
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    const text = data.choices?.[0]?.message?.content?.trim();
-    if (text) {
-      return {
-        composedMessage: text,
-        provider: 'router',
-        modelUsed: model,
-        durationMs: Date.now() - startedAt,
-      };
+    const { entry } = attempt;
+    const model = entry.model || DEFAULT_ROUTER_MODEL;
+    try {
+      const res = await fetch(buildRouterEndpoint(entry.url ?? ''), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.apiKey}` },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: buildComposePrompt(req) }],
+        }),
+      });
+      if (!res.ok) continue;
+      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
+      const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+      const text = data.choices?.[0]?.message?.content?.trim();
+      if (text) {
+        return {
+          composedMessage: text,
+          provider: 'router',
+          modelUsed: model,
+          durationMs: Date.now() - startedAt,
+        };
+      }
+    } catch {
+      // Try the next Router entry.
     }
   }
   throw new Error('Router compose failed');
@@ -83,8 +84,8 @@ export async function composeVerificationOutcome(
   req: VerifierComposeRequest
 ): Promise<VerifierComposeResponse> {
   const startedAt = Date.now();
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const hasRouter = Boolean(process.env.VERIFIER_ROUTER_URL?.trim() && process.env.VERIFIER_API_KEY?.trim());
+  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
+  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router' }).count > 0;
 
   const preferRouter =
     req.preferredProvider === 'router' || (req.preferredProvider !== 'gemini' && !hasGemini && hasRouter);

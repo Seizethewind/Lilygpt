@@ -8,6 +8,7 @@ import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEn
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
 import { handleVerifierStatusRequest } from '../handleVerifierStatusRequest/handleVerifierStatusRequest.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 export async function startServer(): Promise<void> {
   const app = express();
@@ -17,13 +18,23 @@ export async function startServer(): Promise<void> {
   });
   app.use(express.json({ limit: '12mb' }));
 
+  // Keeps provider pools fresh before any API handler reads them (a no-op without KV).
+  app.use('/api', async (_req, _res, next) => {
+    try {
+      await syncProviderPools();
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
 
   app.get('/api/env', handleServerEnvRequest);
   app.post('/api/env', handleServerEnvRequest);
-  app.delete('/api/env/:name', handleServerEnvRequest);
+  app.delete('/api/env/:provider/:id', handleServerEnvRequest);
   app.get('/api/verifier/status', handleVerifierStatusRequest);
   app.post('/api/verifier/check', handleVerifierCheckRequest);
   app.post('/api/verifier/compose', handleVerifierComposeRequest);

@@ -5,7 +5,10 @@ import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEn
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
 import { handleVerifierStatusRequest } from '../handleVerifierStatusRequest/handleVerifierStatusRequest.ts';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
+import type { KvNamespaceLike } from '../providerPoolTypes/providerPoolTypes.ts';
 import { runExpressHandlerInWorker } from '../runExpressHandlerInWorker/runExpressHandlerInWorker.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 interface AssetsFetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
@@ -31,6 +34,7 @@ function syncWorkerEnvBindings(env: WorkerEnv): void {
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     syncWorkerEnvBindings(env);
+    manageProviderPools({ mode: 'configure', kv: (env.LILY_ENV as KvNamespaceLike | undefined) ?? null });
     const { pathname } = new URL(request.url);
     const method = request.method.toUpperCase();
 
@@ -38,14 +42,19 @@ export default {
       return Response.json({ status: 'ok', runtime: 'cloudflare-worker' });
     }
 
+    if (pathname.startsWith('/api/')) {
+      await syncProviderPools();
+    }
+
     if (pathname === '/api/env' && (method === 'GET' || method === 'POST')) {
       return runExpressHandlerInWorker(request, handleServerEnvRequest);
     }
 
-    const deleteEnvMatch = pathname.match(/^\/api\/env\/([^/]+)$/);
+    const deleteEnvMatch = pathname.match(/^\/api\/env\/([^/]+)\/([^/]+)$/);
     if (deleteEnvMatch && method === 'DELETE') {
       return runExpressHandlerInWorker(request, handleServerEnvRequest, {
-        name: decodeURIComponent(deleteEnvMatch[1]),
+        provider: decodeURIComponent(deleteEnvMatch[1]),
+        id: decodeURIComponent(deleteEnvMatch[2]),
       });
     }
 

@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { runAgentTurn } from '../runAgentTurn/runAgentTurn.ts';
 import { runRouterAgentTurn } from '../runRouterAgentTurn/runRouterAgentTurn.ts';
@@ -9,8 +10,8 @@ import type {
 } from '../serverTypes/serverTypes.ts';
 
 function resolveProvider(preferred: SpecialistProviderMode): 'gemini' | 'router' {
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const hasRouter = Boolean(process.env.VERIFIER_ROUTER_URL?.trim() && process.env.VERIFIER_API_KEY?.trim());
+  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
+  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router' }).count > 0;
 
   if (preferred === 'router') return 'router';
   if (preferred === 'gemini') return 'gemini';
