@@ -35,6 +35,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
     documents?: ServerAttachedDocument[];
     webSearchEnabled?: boolean;
     preferredProvider?: SpecialistProviderMode;
+    memoryContext?: string;
   };
 
   if (!Array.isArray(body?.messages) || body.messages.length === 0) {
@@ -54,6 +55,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
   const documents = Array.isArray(body.documents) ? body.documents : [];
   const webSearchEnabled = body.webSearchEnabled !== false;
   const preferredProvider = body.preferredProvider ?? 'auto';
+  const memoryContext = typeof body.memoryContext === 'string' ? body.memoryContext : undefined;
   const plan = planProviders(preferredProvider);
 
   const authHeader = req.headers.authorization;
@@ -90,6 +92,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
           messages,
           documents,
           webSearchEnabled,
+          memoryContext,
           googleAccessToken,
           signal: abortController.signal,
           onTrace: (trace) => emitEvent('trace', trace),

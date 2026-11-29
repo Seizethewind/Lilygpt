@@ -1,5 +1,4 @@
 import type { RouterStatusInfo } from '../agentTypes/agentTypes.ts';
-import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 const EMPTY_STATUS: RouterStatusInfo = {
   configured: false,
@@ -12,7 +11,7 @@ const EMPTY_STATUS: RouterStatusInfo = {
 
 export async function fetchRouterStatus(): Promise<RouterStatusInfo> {
   try {
-    const response = await fetch('/api/router/status', { headers: buildSecretsHeaders() });
+    const response = await fetch('/api/router/status');
     if (!response.ok) return EMPTY_STATUS;
     return (await response.json()) as RouterStatusInfo;
   } catch {

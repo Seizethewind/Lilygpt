@@ -1,5 +1,4 @@
 import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
-import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 export async function streamRouterReply(params: {
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
@@ -12,7 +11,6 @@ export async function streamRouterReply(params: {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      ...buildSecretsHeaders(),
       ...(await buildFirebaseAuthHeaders()),
     },
     signal: params.signal,

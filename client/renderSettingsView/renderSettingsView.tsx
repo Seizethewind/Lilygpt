@@ -12,6 +12,7 @@ import type {
   VerifierStatusInfo,
   WorkspaceConfirmRequest,
 } from '../agentTypes/agentTypes.ts';
+import type { SupabaseSyncStatus } from '../historyTypes/historyTypes.ts';
 import { RenderAccountSettings } from '../renderAccountSettings/renderAccountSettings.tsx';
 import { RenderEngineSettings } from '../renderEngineSettings/renderEngineSettings.tsx';
 import { RenderServerEnvSettings } from '../renderServerEnvSettings/renderServerEnvSettings.tsx';
@@ -34,6 +35,7 @@ export function RenderSettingsView(props: {
   episodicMemoryCount: number;
   googleAccount: GoogleAccountState;
   vaultStats: StorageVaultStats;
+  supabaseSyncStatus: SupabaseSyncStatus;
   onChangeTheme: (theme: ThemePreference) => void;
   onChangeEngineMode: (mode: ComputeEngineMode) => void;
   onSelectPreset: (id: LocalModelPresetId) => void;
@@ -161,10 +163,18 @@ export function RenderSettingsView(props: {
               {props.routerStatus.configured ? `Ready (${props.routerStatus.keyCount})` : 'Unset'}
             </span>
           </div>
-          <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+          <div className="flex items-center justify-between gap-3 py-2.5">
             <span className="text-slate-700 dark:text-slate-200">Gemini (fallback)</span>
             <span className={`text-xs font-medium ${props.verifierStatus.geminiConfigured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
               {props.verifierStatus.geminiConfigured ? 'Ready' : 'Unset'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5 last:pb-0">
+            <span className="text-slate-700 dark:text-slate-200">Supabase (memory)</span>
+            <span className={`text-xs font-medium tabular-nums ${props.supabaseSyncStatus.configured ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-400'}`}>
+              {props.supabaseSyncStatus.configured
+                ? `Ready (${props.supabaseSyncStatus.counts?.memories ?? 0})`
+                : 'Unset'}
             </span>
           </div>
         </div>

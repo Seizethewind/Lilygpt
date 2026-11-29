@@ -27,22 +27,46 @@ Every directory is organized by its functional responsibility, and every code fi
 - `server/handleVerifierCheckRequest/handleVerifierCheckRequest.ts`: `handleVerifierCheckRequest()` — Routes `POST /api/verifier/check` audits to Gemini or custom router.
 - `server/handleVerifierComposeRequest/handleVerifierComposeRequest.ts`: `handleVerifierComposeRequest()` — Handles `POST /api/verifier/compose` final outcome report composition.
 - `server/handleVerifierStatusRequest/handleVerifierStatusRequest.ts`: `handleVerifierStatusRequest()` — Reports configured verifier backends without exposing secrets.
-- `server/serverEnvRegistry/serverEnvRegistry.ts`: `manageServerEnv()` — In-memory Server Env store supporting presets + custom names, system-var blocklist, masked previews, and shared comma-separated key-ring rotation.
+- `server/providerPoolTypes/providerPoolTypes.ts`: TypeScript types for `router`, `verifier`, and `gemini` provider pools, entries, and KV bindings.
+- `server/providerPoolState/providerPoolState.ts`: Per-isolate state holding KV binding reference, stored provider entries, and round-robin indices.
+- `server/normalizeStoredPools/normalizeStoredPools.ts`: `normalizeStoredPools()` — Validates and normalizes stored KV provider pool documents.
+- `server/readLegacyEnvEntries/readLegacyEnvEntries.ts`: `readLegacyEnvEntries()` — Reads fallback credentials supplied via `.env` / Wrangler secrets.
+- `server/manageProviderPools/manageProviderPools.ts`: `manageProviderPools()` — Configures KV, lists masked pools, acquires round-robin entries, and commits key usage.
+- `server/syncProviderPools/syncProviderPools.ts`: `syncProviderPools()` — Refreshes in-memory provider pools from `LILY_ENV` Cloudflare KV.
+- `server/persistProviderPools/persistProviderPools.ts`: `persistProviderPools()` — Persists updated provider pool entries to Cloudflare KV.
+- `server/saveProviderEntry/saveProviderEntry.ts`: `saveProviderEntry()` — Creates or updates an API key/URL/model entry in a provider pool.
+- `server/deleteProviderEntry/deleteProviderEntry.ts`: `deleteProviderEntry()` — Removes an entry from a provider pool and syncs KV.
+- `server/resolveVerifierPool/resolveVerifierPool.ts`: `resolveVerifierPool()` — Resolves whether verifier calls use the `verifier` pool or fall back to `router`.
 - `server/verifyFirebaseIdToken/verifyFirebaseIdToken.ts`: `verifyFirebaseIdToken()` — Verifies Firebase Auth user ID tokens server-side via Identity Toolkit using Web Crypto SHA-256 and bundled config (Node + Cloudflare Worker compatible).
-- `server/handleServerEnvRequest/handleServerEnvRequest.ts`: `handleServerEnvRequest()` — Authenticated `GET/POST/DELETE /api/env` handler returning masked variable status only.
-- `server/modalKeyRing/modalKeyRing.ts`: `manageModalKeyRing()` — Delegates `MODAL_API_KEYS` rotation and status to `manageServerEnv()`.
-- `server/handleModalStatusRequest/handleModalStatusRequest.ts`: `handleModalStatusRequest()` — Reports safe Modal key-pool slot status without exposing keys.
-- `server/streamModalChat/streamModalChat.ts`: `streamModalChat()` — Proxies OpenAI-compatible Modal GPU streaming with `k1..kn` auto-retry failover.
-- `server/handleModalChatRequest/handleModalChatRequest.ts`: `handleModalChatRequest()` — Validates `POST /api/modal/chat` payloads and streams SSE tokens.
+- `server/requireFirebaseUser/requireFirebaseUser.ts`: `requireFirebaseUser()` — Validates `x-firebase-id-token` before Server Env operations.
+- `server/handleServerEnvRequest/handleServerEnvRequest.ts`: `handleServerEnvRequest()` — Authenticated `GET/POST/DELETE /api/env` handler for managing provider pool entries.
+- `server/buildRouterEndpoint/buildRouterEndpoint.ts`: `buildRouterEndpoint()` — Normalizes OpenAI-compatible router `/v1/chat/completions` endpoint URLs.
+- `server/handleRouterStatusRequest/handleRouterStatusRequest.ts`: `handleRouterStatusRequest()` — Reports safe Router pool slot status without exposing keys.
+- `server/streamRouterChat/streamRouterChat.ts`: `streamRouterChat()` — Streams OpenAI-compatible Router chat with round-robin failover and Gemini fallback.
+- `server/handleRouterChatRequest/handleRouterChatRequest.ts`: `handleRouterChatRequest()` — Validates `POST /api/router/chat` payloads and streams SSE tokens.
 - `server/runExpressHandlerInWorker/runExpressHandlerInWorker.ts`: `runExpressHandlerInWorker()` — Adapts Express JSON and SSE route handlers to Web-standard `Request`/`Response` streams for Cloudflare Workers.
-- `server/cloudflareWorker/cloudflareWorker.ts`: Cloudflare Worker `fetch()` entrypoint syncing Worker secrets, serving `/api/*` routes, and delegating static/SPA routes to `env.ASSETS`.
-- `server/startServer/startServer.ts`: `startServer()` — Express server mounting `/api/env`, chat, Modal, verifier check/compose routes, and Vite middleware on `0.0.0.0:3000`.
-- `wrangler.jsonc` & `public/_headers`: Cloudflare Workers with Static Assets configuration (`npm run build`, `./dist` SPA fallback, `/api/*` `run_worker_first`, and COOP OAuth headers).
+- `server/cloudflareWorker/cloudflareWorker.ts`: Cloudflare Worker `fetch()` entrypoint binding `LILY_ENV` KV, syncing secrets, serving `/api/*` routes (including history/memory), and delegating static/SPA routes to `env.ASSETS`.
+- `server/startServer/startServer.ts`: `startServer()` — Express server mounting `/api/env`, chat, router, verifier, history, and memory routes, plus Vite middleware on `0.0.0.0:3000`.
+- `server/historyTypes/historyTypes.ts`: Shared TypeScript interfaces for Supabase sessions, task runs, research entries, URL history, and semantic memories.
+- `server/supabaseClient/supabaseClient.ts`: `getSupabaseConfig()`, `supabaseRest()`, and `supabaseRpc()` — Cloudflare-compatible HTTPS PostgREST and RPC client using server-side credentials.
+- `server/generateGeminiEmbedding/generateGeminiEmbedding.ts`: `generateGeminiEmbedding()` — Generates 768-dim embeddings via `gemini-embedding-2` when Gemini is configured, with graceful fallback.
+- `server/normalizeUrlEntry/normalizeUrlEntry.ts`: `normalizeUrlEntry()` — Validates `http:`/`https:` URLs, strips tracking parameters, and extracts canonical domains.
+- `server/sanitizeWorkspaceLog/sanitizeWorkspaceLog.ts`: `sanitizeLogText()` & `extractKeywords()` — Strips private payload dumps before persistent logging and extracts search keywords.
+- `server/syncSessionsToSupabase/syncSessionsToSupabase.ts`: `upsertSessionsBatch()` & `fetchUserCloudSessions()` — Idempotent Postgres upsert and cross-device hydration for sessions and messages.
+- `server/querySupabaseHistory/querySupabaseHistory.ts`: `queryHistoryCategory()` & `fetchHistoryCategoryCounts()` — Filtered Supabase queries and category counters.
+- `server/handleHistorySyncRequest/handleHistorySyncRequest.ts`: `handleHistorySyncRequest()` — Authenticated `GET/POST/PATCH/DELETE` handler for `/api/history/sync` and `/api/history/sessions`.
+- `server/handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts`: `handleHistoryRecordsRequest()` — Authenticated `/api/history` handler recording task runs, research briefs, and deduplicated URLs.
+- `server/handleMemoryRecallRequest/handleMemoryRecallRequest.ts`: `handleMemoryRecallRequest()` — Authenticated `/api/memory/recall`, `/api/memory/store`, and `DELETE /api/memory` hybrid vector + keyword handler.
+- `supabase/schema.sql`, `wrangler.jsonc`, & `public/_headers`: Idempotent Postgres + `pgvector` schema/RPC setup and Cloudflare Workers with Static Assets configuration.
 
 ## Client Modules (`/client`)
 
 - `client/agentTypes/agentTypes.ts`: Shared TypeScript interfaces for sessions, Qwen3 model presets, custom JS tools, episodic memory, and verification reports.
 - `client/googleWorkspaceTypes/googleWorkspaceTypes.ts`: TypeScript interfaces for Google auth state, Drive snapshots, Gmail previews, backup bundles, and confirmation modals.
+- `client/providerPoolTypes/providerPoolTypes.ts`: TypeScript interfaces for client-side `router`, `verifier`, and `gemini` provider pool views and drafts.
+- `client/providerPoolMeta/providerPoolMeta.ts`: Metadata labels and field requirements for each provider pool.
+- `client/providerPoolService/providerPoolService.ts`: `runProviderPoolRequest()` — Authenticated client API for listing, saving, and deleting provider pool entries.
+- `client/buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts`: `buildFirebaseAuthHeaders()` — Attaches `x-firebase-id-token` header when signed in with Firebase.
 - `client/getLocalModelPresets/getLocalModelPresets.ts`: `getLocalModelPresets()` — Returns pre-trained ONNX model presets (`Qwen3-0.6B` default, `Qwen2.5-0.5B`, `SmolLM2-135M`).
 - `client/localModelWorker/localModelWorker.ts`: `runLocalModelWorker()` — Web Worker running `@huggingface/transformers` on WebGPU `q4f16` with WASM `q4` fallback.
 - `client/createLocalModelClient/createLocalModelClient.ts`: `createLocalModelClient()` — Typed client wrapper for the local model Web Worker.
@@ -64,14 +88,14 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/createToolProposal/createToolProposal.ts`: `createToolProposal()` — Normalizes self-created JS and Node.js tool proposals.
 - `client/rejectToolProposal/rejectToolProposal.ts`: `rejectToolProposal()` — Marks a pending tool proposal as rejected in session state.
 - `client/runLocalAgentTurn/runLocalAgentTurn.ts`: `runLocalAgentTurn()` — Orchestrates local streaming, `<think>` tracing, tool calls, Workspace reads/proposals, and verifier retry feedback.
-- `client/dispatchWorkspacePrompt/dispatchWorkspacePrompt.ts`: `dispatchWorkspacePrompt()` — Auto-routes PDF/Web Search turns to Gemini/Router and text chats to Modal/Local WebGPU.
+- `client/dispatchWorkspacePrompt/dispatchWorkspacePrompt.ts`: `dispatchWorkspacePrompt()` — Auto-routes PDF/Web Search turns to Gemini/Router and text chats to Router/Local WebGPU.
 - `client/executeWorkspaceTurn/executeWorkspaceTurn.ts`: `executeWorkspaceTurn()` — Runs a local turn, delegates to the 10-retry verification loop, and stores searchable lessons.
 - `client/runVerificationRetryLoop/runVerificationRetryLoop.ts`: `runVerificationRetryLoop()` — Enforces up to 10 fact-check correction retries with live attempt progress and triggers final outcome composition.
 - `client/requestTaskVerification/requestTaskVerification.ts`: `requestTaskVerification()` — Calls `POST /api/verifier/check` with retry attempt context.
 - `client/requestVerificationCompose/requestVerificationCompose.ts`: `requestVerificationCompose()` — Calls `POST /api/verifier/compose` to compose the final outcome report.
 - `client/fetchVerifierStatus/fetchVerifierStatus.ts`: `fetchVerifierStatus()` — Queries `GET /api/verifier/status` for available server verifiers.
-- `client/fetchModalStatus/fetchModalStatus.ts`: `fetchModalStatus()` — Queries `GET /api/modal/status` for Modal key-pool slot status.
-- `client/streamModalReply/streamModalReply.ts`: `streamModalReply()` — Streams Modal GPU SSE tokens from `POST /api/modal/chat`.
+- `client/fetchRouterStatus/fetchRouterStatus.ts`: `fetchRouterStatus()` — Queries `GET /api/router/status` for Router pool slot status.
+- `client/streamRouterReply/streamRouterReply.ts`: `streamRouterReply()` — Streams Router SSE tokens from `POST /api/router/chat`.
 - `client/opfsVault/opfsVault.ts`: `runOpfsVault()` — Origin Private File System (`OPFS`) high-capacity mobile directory storage for documents and virtual files.
 - `client/indexedDbVault/indexedDbVault.ts`: `runIndexedDbVault()` — Hybrid OPFS + IndexedDB storage vault for documents and `/workspace` virtual files.
 - `client/exportWorkspaceBundle/exportWorkspaceBundle.ts`: `exportWorkspaceBundle()` — Downloads a portable `.json` backup of sessions, tools, memory, and workspace files.
@@ -81,9 +105,9 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/emailRegistrationGuard/emailRegistrationGuard.ts`: `checkAndRecordEmailHash()` — Prevents duplicate email registration using irreversible SHA-256 email hashes in `localStorage` with zero PII storage.
 - `client/validateGoogleRegistration/validateGoogleRegistration.ts`: `validateGoogleRegistration()` — Validates registration inputs (`username`, `gmail`, `gender`), blocks duplicate email registrations (hash + Drive check), and runs Gmail birthday age checks.
 - `client/localAccountPrefs/localAccountPrefs.ts`: `manageLocalAccountPrefs()` — Reads/writes non-PII local 13+ verification flag and alerts toggle (no username, email, gender, DOB, or tokens).
-- `client/useGoogleWorkspaceAuth/useGoogleWorkspaceAuth.ts`: `useGoogleWorkspaceAuth()` — Firebase Auth Gmail sign-in with Gmail birthday 13+ gate (plus non-persisted fallback DOB), duplicate email prevention, and in-memory token caching (`drive.file`, `gmail.modify`, `user.birthday.read`).
+- `client/useGoogleWorkspaceAuth/useGoogleWorkspaceAuth.ts`: `useGoogleWorkspaceAuth()` — Firebase Auth Gmail sign-in with Gmail birthday 13+ gate (plus non-persisted fallback DOB), duplicate email prevention, and in-memory token caching (`drive.file`, `https://mail.google.com/`, `user.birthday.read`).
 - `client/googleDriveService/googleDriveService.ts`: `runGoogleDriveAction()` — Dedicated `Lilygpt` Google Drive folder backup, list, restore, overwrite, and delete REST client (progress-only backups).
-- `client/googleGmailService/googleGmailService.ts`: `runGoogleGmailAction()` — Gmail cleanup scanner (`Promotions`, `Old 30d+`, `Spam`, `Social`), batch Trash mover, and UTF-8 MIME sender.
+- `client/googleGmailService/googleGmailService.ts`: `runGoogleGmailAction()` — Gmail cleanup scanner (`Promotions`, `Old 30d+`, `Spam`, `Social`, `Old Trash`), batch Trash mover, permanent Trash `batchDelete`, and UTF-8 MIME sender.
 - `client/sendTaskAlertEmail/sendTaskAlertEmail.ts`: `sendTaskAlertEmail()` — Sends `[Lilygpt] Complete / Failed / Notice` alerts to the signed-in Gmail address when enabled in Settings.
 - `client/useWorkspaceIntegrations/useWorkspaceIntegrations.ts`: `useWorkspaceIntegrations()` — Coordinates Gmail auth gate, progress-only Drive sync, backup export/import, confirmation modal state, and task email alerts.
 - `client/loadCustomTools/loadCustomTools.ts`: `loadCustomTools()` — Loads saved custom JS tools from `localStorage`.
@@ -108,7 +132,8 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/renderConversationPane/renderConversationPane.tsx`: `RenderConversationPane` — Pure chat workspace with centered Lilygpt hero, 3 icon prompts, message feed, and composer.
 - `client/renderToolEditorCard/renderToolEditorCard.tsx`: `RenderToolEditorCard` — Interactive custom tool and WebContainer/Worker sandbox tester card.
 - `client/renderGmailComposeCard/renderGmailComposeCard.tsx`: `RenderGmailComposeCard` — Gmail compose form with self-draft shortcut and confirmation-gated send.
-- `client/renderGmailPanel/renderGmailPanel.tsx`: `RenderGmailPanel` — Gmail Promotions/Old/Spam/Social cleanup scanner, preview selector, Trash confirmation, and Compose view.
+- `client/renderGmailTrashCleanup/renderGmailTrashCleanup.tsx`: `RenderGmailTrashCleanup` — Gmail Old Trash scanner (`30d+` default, `14d+`, `7d+`, `All Trash`), preview selector, and confirmation-gated permanent `batchDelete`.
+- `client/renderGmailPanel/renderGmailPanel.tsx`: `RenderGmailPanel` — Gmail Inbox cleanup, Old Trash purge, and Compose panel.
 - `client/renderToolsView/renderToolsView.tsx`: `RenderToolsView` — Built-in tool strip, Gmail cleanup & compose panel, toggleable script editor, custom tools, and virtual files.
 - `client/renderDriveBackupPanel/renderDriveBackupPanel.tsx`: `RenderDriveBackupPanel` — Dedicated Google Drive `Lilygpt` folder backup, restore, update, and delete panel.
 - `client/renderDocumentPreviewCard/renderDocumentPreviewCard.tsx`: `RenderDocumentPreviewCard` — Attached text/binary document preview pane.
@@ -116,20 +141,30 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/renderErrorBanner/renderErrorBanner.tsx`: `RenderErrorBanner` — Displays dismissible error recovery alerts.
 - `client/renderSessionSidebar/renderSessionSidebar.tsx`: `RenderSessionSidebar` — Search, switch, rename, and delete local sessions.
 - `client/approveToolProposal/approveToolProposal.ts`: `approveToolProposal()` — Executes approved custom JS tools in sandbox and updates registry.
-- `client/renderTopBar/renderTopBar.tsx`: `RenderTopBar` — Clean 4-tab desktop header and 3-item mobile header (`History`, `Lilygpt`, `New`).
-- `client/renderWorkspaceMain/renderWorkspaceMain.tsx`: `RenderWorkspaceMain` — Routes Chat, Files, Tools, and Settings panels.
+- `client/renderTopBar/renderTopBar.tsx`: `RenderTopBar` — Clean 5-tab desktop header (`Chat`, `Files`, `Tools`, `History`, `Settings`) and 3-item mobile header (`History`, `Lilygpt`, `New`).
+- `client/renderWorkspaceMain/renderWorkspaceMain.tsx`: `RenderWorkspaceMain` — Routes Chat, Files, Tools, History, and Settings panels.
+- `client/historyTypes/historyTypes.ts`: TypeScript types for History categories, Supabase sync status, recalled memory items, and turn records.
+- `client/extractUrlsFromText/extractUrlsFromText.ts`: `isSafeHttpUrl()` & `extractTurnUrls()` — Validates `http:`/`https:` URLs and extracts turn links safely.
+- `client/historyApiService/historyApiService.ts`: Authenticated client API helpers for `/api/history/*` and `/api/memory/*`.
+- `client/prepareTurnMemoryContext/prepareTurnMemoryContext.ts`: `prepareTurnMemoryContext()` — Retrieves matching lessons and prior research before each chat turn.
+- `client/captureTurnHistory/captureTurnHistory.ts`: `captureTurnHistory()` — Non-blocking post-turn recorder capturing chat messages, task runs, research briefs, and URL citations.
+- `client/useSupabaseSync/useSupabaseSync.ts`: `useSupabaseSync()` — Auto-syncs local browser sessions and episodic lessons on sign-in and keeps cloud sync status updated.
+- `client/renderHistoryRows/renderHistoryRows.tsx`: `RenderHistoryRows` — Single-elevation row renderers for Chats, Research, and URLs, delegating task runs.
+- `client/renderHistoryTaskRows/renderHistoryTaskRows.tsx`: `RenderHistoryTaskRows` — Row renderer with expandable details and follow-up actions for Successful, Errors, and Verified tasks.
+- `client/renderHistoryView/renderHistoryView.tsx`: `RenderHistoryView` — Dedicated History console with category filters, search, skeletons, empty states, and sync actions.
 - `client/renderGoogleSignInButton/renderGoogleSignInButton.tsx`: `RenderGoogleSignInButton` — Official Material SVG "Sign in with Google" button.
 - `client/renderAuthGate/renderAuthGate.tsx`: `RenderAuthGate` — Mandatory Gmail + Drive sign-up (`username`, `gmail`, `gender`) and sign-in gate enforcing Google-based 13+ age verification with progress-only persistence.
 - `client/getFirebaseIdToken/getFirebaseIdToken.ts`: `getFirebaseIdToken()` — Retrieves the current Firebase user's ID token for authenticated server API requests.
-- `client/serverEnvService/serverEnvService.ts`: `runServerEnvRequest()` — Authenticated REST client for listing masked Server Env status, saving comma-separated variables, and clearing variables.
 - `client/renderAccountSettings/renderAccountSettings.tsx`: `RenderAccountSettings` — Google Account sign-in/out, task Alerts toggle, and OPFS/Export/Import storage controls.
-- `client/renderEngineSettings/renderEngineSettings.tsx`: `RenderEngineSettings` — Cloud GPU / Local WebGPU, local model weights, and Verifier settings controls.
-- `client/renderServerEnvSettings/renderServerEnvSettings.tsx`: `RenderServerEnvSettings` — Server Env settings card supporting preset/custom variable names, comma-separated multi-key entry, masked preview rows, and confirmation-gated Clear.
-- `client/renderSettingsView/renderSettingsView.tsx`: `RenderSettingsView` — Unified all-in-one Settings view (Account, Storage, Theme, Engine, Model, Verifier, Server Env, and Server Status).
+- `client/renderEngineSettings/renderEngineSettings.tsx`: `RenderEngineSettings` — Cloud Router / Local WebGPU, local model weights, and Verifier settings controls.
+- `client/renderProviderEntryForm/renderProviderEntryForm.tsx`: `RenderProviderEntryForm` — Add/edit form for provider pool entries (`label`, `apiKey`, `url`, `model`).
+- `client/renderProviderPoolCard/renderProviderPoolCard.tsx`: `RenderProviderPoolCard` — Card showing masked provider entries, round-robin order, and add/edit/delete actions.
+- `client/renderServerEnvSettings/renderServerEnvSettings.tsx`: `RenderServerEnvSettings` — Server Env settings card managing Router, Verifier, and Gemini pools (KV-backed on Cloudflare).
+- `client/renderSettingsView/renderSettingsView.tsx`: `RenderSettingsView` — Unified all-in-one Settings view (Account, Storage, Theme, Engine, Model, Verifier, Server Env, and Supabase/Router/Gemini Status).
 - `client/renderConfirmModal/renderConfirmModal.tsx`: `RenderConfirmModal` — Explicit confirmation modal for Gmail Trash, Email Send, and Drive overwrite/delete actions.
 - `client/styles/workspaceStyles.css`: Tailwind CSS v4 entry, `.dark` custom variant, sans-serif theme tokens, Google button styles, and `.figma-canvas-glow`.
 - `client/useThemeMode/useThemeMode.ts`: `useThemeMode()` — Manages `system | light | dark` theme preference, `prefers-color-scheme` sync, and `<html>.dark` class toggling.
-- `client/renderMobileBottomBar/renderMobileBottomBar.tsx`: `RenderMobileBottomBar` — Fixed 4-tab mobile bottom bar (`Chat`, `Files`, `Tools`, `Settings`) with 44px+ touch hitboxes.
-- `client/useWorkspacePersistence/useWorkspacePersistence.ts`: `useWorkspacePersistence()` — Coordinates OPFS/IndexedDB vault, localStorage session/tool/memory persistence, and Modal/verifier status refreshing.
-- `client/renderWorkspaceShell/renderWorkspaceShell.tsx`: `RenderWorkspaceShell` — Top-level `h-dvh` application layout, Gmail + 13+ auth gate, theme wiring, mobile navigation, integrations, and confirmation modal.
+- `client/renderMobileBottomBar/renderMobileBottomBar.tsx`: `RenderMobileBottomBar` — Fixed 5-tab mobile bottom bar (`Chat`, `Files`, `Tools`, `History`, `Settings`) with 44px+ touch hitboxes.
+- `client/useWorkspacePersistence/useWorkspacePersistence.ts`: `useWorkspacePersistence()` — Coordinates OPFS/IndexedDB vault, localStorage session/tool/memory persistence, and Router/Verifier status refreshing.
+- `client/renderWorkspaceShell/renderWorkspaceShell.tsx`: `RenderWorkspaceShell` — Top-level `h-dvh` application layout, Gmail + 13+ auth gate, Supabase auto-sync, theme wiring, mobile navigation, integrations, and confirmation modal.
 - `client/mountWorkspace/mountWorkspace.tsx`: `mountWorkspace()` — Mounts React root onto `#root`.

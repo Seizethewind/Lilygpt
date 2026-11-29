@@ -34,7 +34,7 @@ export interface DriveBackupFile {
   sizeBytes: number;
 }
 
-export type GmailCleanupCategory = 'promotions' | 'old30d' | 'spam' | 'socialUpdates';
+export type GmailCleanupCategory = 'promotions' | 'old30d' | 'spam' | 'socialUpdates' | 'oldTrash';
 
 export interface GmailMessagePreview {
   id: string;

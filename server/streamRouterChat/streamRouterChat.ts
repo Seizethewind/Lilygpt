@@ -47,17 +47,11 @@ async function streamViaRouter(params: RouterChatParams): Promise<void> {
     try {
       const response = await fetch(buildRouterEndpoint(entry.url ?? ''), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${entry.apiKey}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.apiKey}` },
         signal: requestController.signal,
         body: JSON.stringify({
-          model,
-          stream: true,
-          max_tokens: params.maxNewTokens,
-          temperature: 0.2,
-          messages: params.messages,
+          model, stream: true, max_tokens: params.maxNewTokens,
+          temperature: 0.2, messages: params.messages,
         }),
       });
 
@@ -73,9 +67,7 @@ async function streamViaRouter(params: RouterChatParams): Promise<void> {
 
       const contentType = response.headers.get('content-type') ?? '';
       if (contentType.includes('application/json') || !response.body) {
-        const json = (await response.json()) as {
-          choices?: Array<{ message?: { content?: string } }>;
-        };
+        const json = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
         const text = json.choices?.[0]?.message?.content ?? '';
         if (text) params.onDelta(text);
         return;
@@ -99,10 +91,7 @@ async function streamViaRouter(params: RouterChatParams): Promise<void> {
           if (!payload || payload === '[DONE]') continue;
           try {
             const parsed = JSON.parse(payload) as {
-              choices?: Array<{
-                delta?: { content?: string; reasoning_content?: string };
-                message?: { content?: string };
-              }>;
+              choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
             };
             const choice = parsed.choices?.[0];
             const chunk = choice?.delta?.content ?? choice?.message?.content ?? '';
@@ -129,26 +118,17 @@ async function streamViaRouter(params: RouterChatParams): Promise<void> {
 }
 
 async function streamViaGemini(params: RouterChatParams): Promise<void> {
-  const system = params.messages
-    .filter((m) => m.role === 'system')
-    .map((m) => m.content)
-    .join('\n\n');
+  const system = params.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
   const contents: Content[] = params.messages
     .filter((m) => m.role !== 'system')
-    .map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    }));
+    .map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
 
   const stream = await executeWithGeminiKeyRing(
     (ai) =>
       ai.models.generateContentStream({
         model: GEMINI_FALLBACK_MODEL,
         contents,
-        config: {
-          ...(system ? { systemInstruction: system } : {}),
-          abortSignal: params.signal,
-        },
+        config: { ...(system ? { systemInstruction: system } : {}), abortSignal: params.signal },
       }),
     params.signal
   );

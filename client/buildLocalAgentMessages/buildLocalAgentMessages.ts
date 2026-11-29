@@ -13,6 +13,7 @@ export function buildLocalAgentMessages(params: {
   episodicExamples: EpisodicExample[];
   webContainerAvailable: boolean;
   latestPrompt?: string;
+  recalledContext?: string;
 }): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
   const customToolBlock = params.customTools
     .filter((tool) => tool.enabled)
@@ -53,10 +54,11 @@ export function buildLocalAgentMessages(params: {
     '- searchSessionDocuments: {"query": "search keyword"}',
     '- structureChecklist: {"title": "plan title", "items": ["step 1", "step 2"]}',
     '- createTool: {"name": "toolName", "description": "what it does", "parametersSchema": "JSON schema string", "code": "JS body defining function run(args) { return ...; }", "sampleArgs": {}}',
-    'Available Gmail & Google Drive tools (reads auto-run; sends/trash/backup/delete require user approval):',
-    '- gmail_scan: {"categories": ["promotions"|"old30d"|"spam"|"socialUpdates"], "customFilter": "optional query", "maxResults": 15}',
+    'Available Gmail & Google Drive tools (reads auto-run; sends/trash/delete/backup require user approval):',
+    '- gmail_scan: {"categories": ["promotions"|"old30d"|"spam"|"socialUpdates"|"oldTrash"], "customFilter": "optional query (e.g. in:trash older_than:14d)", "maxResults": 25}',
     '- gmail_send: {"to": "email@example.com", "subject": "subject", "body": "message text"}',
     '- gmail_trash: {"messageIds": ["id1"], "reason": "why"}',
+    '- gmail_delete_trash: {"messageIds": ["id1"], "reason": "Delete Trash messages older than 30 days"} (for old Trash deletion, scan category "oldTrash" first, then propose gmail_delete_trash)',
     '- drive_list: {}',
     '- drive_read_backup: {"fileId": "driveFileId"}',
     '- drive_backup: {"overwriteFileId": "optionalId", "note": "summary"}',
@@ -66,6 +68,9 @@ export function buildLocalAgentMessages(params: {
     'To call a tool, output ONLY a <tool_call>{"name": "...", "arguments": {...}}</tool_call> block and wait for the result.',
     'Apply any relevant Learned Examples and correction lessons carefully so you do not repeat past errors.',
     fewShotBlock ? `Relevant episodic memory & lessons:\n${fewShotBlock}` : '',
+    params.recalledContext?.trim()
+      ? `Recalled persistent lessons & past research:\n${params.recalledContext.trim().slice(0, 1800)}`
+      : '',
     docBlock ? `Attached text documents:\n${docBlock}` : '',
   ]
     .filter(Boolean)

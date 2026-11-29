@@ -7,7 +7,9 @@ import type {
   LocalModelState,
   VerifierProviderMode,
 } from '../agentTypes/agentTypes.ts';
+import { captureTurnHistory } from '../captureTurnHistory/captureTurnHistory.ts';
 import { executeWorkspaceTurn } from '../executeWorkspaceTurn/executeWorkspaceTurn.ts';
+import { prepareTurnMemoryContext } from '../prepareTurnMemoryContext/prepareTurnMemoryContext.ts';
 import { shouldRouteToSpecialist } from '../shouldRouteToSpecialist/shouldRouteToSpecialist.ts';
 import { streamAgentReply } from '../streamAgentReply/streamAgentReply.ts';
 import { streamRouterReply } from '../streamRouterReply/streamRouterReply.ts';
@@ -33,127 +35,165 @@ export async function dispatchWorkspacePrompt(params: {
   updateSession: (updater: (session: AgentSession) => AgentSession) => void;
   onAssistantMessageCreated: (messageId: string) => void;
   onSaveEpisodic: (example: EpisodicExample) => void;
+  onHistoryRecorded?: () => void;
 }): Promise<void> {
+  const startedAtMs = Date.now();
+  let workingSession = params.session;
+  let capturedAssistantId: string | undefined;
+  let turnError: string | undefined;
+
+  const trackedUpdate = (updater: (session: AgentSession) => AgentSession) => {
+    workingSession = updater(workingSession);
+    params.updateSession(updater);
+  };
+
+  const trackAssistantId = (id: string) => {
+    capturedAssistantId = id;
+    params.onAssistantMessageCreated(id);
+  };
+
+  const recalled = await prepareTurnMemoryContext(params.text, params.episodicExamples);
   const routing = shouldRouteToSpecialist({
     documents: params.session.documents,
     webSearchEnabled: params.webSearchEnabled,
   });
 
-  if (routing.useSpecialist) {
+  try {
+    if (routing.useSpecialist) {
+      params.abortRef.current?.abort();
+      const controller = new AbortController();
+      params.abortRef.current = controller;
+
+      const now = new Date().toISOString();
+      const userMessageId = `msg-user-${Date.now()}`;
+      const assistantMessageId = `msg-ai-${Date.now() + 1}`;
+      const routedVia = params.verifierMode === 'gemini' ? 'gemini' : 'router';
+
+      const userMsg: ChatMessage = {
+        id: userMessageId, role: 'user', content: params.text, createdAt: now, traceSteps: [], sources: [],
+      };
+      const initialSteps = [
+        ...(recalled.recallTrace ? [recalled.recallTrace] : []),
+        {
+          id: `route-${Date.now()}`,
+          type: 'thinking' as const,
+          label: `Specialist Route · ${routedVia === 'router' ? 'Router' : 'Gemini 4 Hydrogen'}`,
+          detail: routing.reason,
+          status: 'completed' as const,
+        },
+      ];
+      const assistantMsg: ChatMessage = {
+        id: assistantMessageId, role: 'assistant', content: '', routedVia,
+        routingReason: routing.reason, createdAt: now, traceSteps: initialSteps,
+        sources: [], pendingToolProposals: [],
+      };
+
+      const historyForRequest = [
+        ...params.session.messages.map((m) => ({ role: m.role, content: m.content })),
+        { role: 'user' as const, content: params.text },
+      ];
+
+      trackedUpdate((s) => ({
+        ...s,
+        title: s.messages.length === 0 ? params.text.slice(0, 42) : s.title,
+        updatedAt: now,
+        messages: [...s.messages, userMsg, assistantMsg],
+      }));
+      trackAssistantId(assistantMessageId);
+
+      await streamAgentReply({
+        messages: historyForRequest,
+        documents: params.session.documents,
+        webSearchEnabled: params.webSearchEnabled,
+        preferredProvider: params.verifierMode,
+        memoryContext: recalled.memoryContextText,
+        googleAccessToken: params.getAccessToken(),
+        signal: controller.signal,
+        onTrace: (step) => {
+          trackedUpdate((s) => ({
+            ...s,
+            messages: s.messages.map((m) => {
+              if (m.id !== assistantMessageId) return m;
+              const exists = m.traceSteps.some((t) => t.id === step.id);
+              const nextTrace = exists
+                ? m.traceSteps.map((t) => (t.id === step.id ? step : t))
+                : [...m.traceSteps, step];
+              return { ...m, traceSteps: nextTrace };
+            }),
+          }));
+        },
+        onDelta: (deltaText) => {
+          trackedUpdate((s) => ({
+            ...s,
+            updatedAt: new Date().toISOString(),
+            messages: s.messages.map((m) =>
+              m.id === assistantMessageId ? { ...m, content: m.content + deltaText } : m
+            ),
+          }));
+        },
+        onSources: (sources) => {
+          trackedUpdate((s) => ({
+            ...s,
+            messages: s.messages.map((m) => (m.id === assistantMessageId ? { ...m, sources } : m)),
+          }));
+        },
+        onProposal: (proposal) => {
+          trackedUpdate((s) => ({
+            ...s,
+            messages: s.messages.map((m) =>
+              m.id === assistantMessageId
+                ? { ...m, pendingToolProposals: [...(m.pendingToolProposals ?? []), proposal] }
+                : m
+            ),
+          }));
+        },
+      });
+      return;
+    }
+
+    let activeGenerator = params.localGenerateText;
     params.abortRef.current?.abort();
-    const controller = new AbortController();
-    params.abortRef.current = controller;
+    const localController = new AbortController();
+    params.abortRef.current = localController;
 
-    const now = new Date().toISOString();
-    const userMessageId = `msg-user-${Date.now()}`;
-    const assistantMessageId = `msg-ai-${Date.now() + 1}`;
-    // Router takes every specialist turn first; the server falls back to Gemini only when all router keys fail.
-    const routedVia = params.verifierMode === 'gemini' ? 'gemini' : 'router';
+    if (params.engineMode === 'router') {
+      activeGenerator = (msgs, onToken) =>
+        streamRouterReply({ messages: msgs, signal: localController.signal, onToken });
+    } else if (params.modelState.status !== 'ready') {
+      const loaded = await params.loadModel();
+      if (!loaded) return;
+    }
 
-    const userMsg: ChatMessage = {
-      id: userMessageId, role: 'user', content: params.text, createdAt: now, traceSteps: [], sources: [],
-    };
-    const assistantMsg: ChatMessage = {
-      id: assistantMessageId, role: 'assistant', content: '', routedVia,
-      routingReason: routing.reason, createdAt: now,
-      traceSteps: [{
-        id: `route-${Date.now()}`, type: 'thinking',
-        label: `Specialist Route · ${routedVia === 'router' ? 'Router' : 'Gemini 4 Hydrogen'}`,
-        detail: routing.reason, status: 'completed',
-      }],
-      sources: [],
-      pendingToolProposals: [],
-    };
-
-    const historyForRequest = [
-      ...params.session.messages.map((m) => ({ role: m.role, content: m.content })),
-      { role: 'user' as const, content: params.text },
-    ];
-
-    params.updateSession((s) => ({
-      ...s,
-      title: s.messages.length === 0 ? params.text.slice(0, 42) : s.title,
-      updatedAt: now,
-      messages: [...s.messages, userMsg, assistantMsg],
-    }));
-    params.onAssistantMessageCreated(assistantMessageId);
-
-    await streamAgentReply({
-      messages: historyForRequest,
-      documents: params.session.documents,
-      webSearchEnabled: params.webSearchEnabled,
-      preferredProvider: params.verifierMode,
-      googleAccessToken: params.getAccessToken(),
-      signal: controller.signal,
-      onTrace: (step) => {
-        params.updateSession((s) => ({
-          ...s,
-          messages: s.messages.map((m) => {
-            if (m.id !== assistantMessageId) return m;
-            const exists = m.traceSteps.some((t) => t.id === step.id);
-            const nextTrace = exists
-              ? m.traceSteps.map((t) => (t.id === step.id ? step : t))
-              : [...m.traceSteps, step];
-            return { ...m, traceSteps: nextTrace };
-          }),
-        }));
-      },
-      onDelta: (deltaText) => {
-        params.updateSession((s) => ({
-          ...s,
-          updatedAt: new Date().toISOString(),
-          messages: s.messages.map((m) =>
-            m.id === assistantMessageId ? { ...m, content: m.content + deltaText } : m
-          ),
-        }));
-      },
-      onSources: (sources) => {
-        params.updateSession((s) => ({
-          ...s,
-          messages: s.messages.map((m) => (m.id === assistantMessageId ? { ...m, sources } : m)),
-        }));
-      },
-      onProposal: (proposal) => {
-        params.updateSession((s) => ({
-          ...s,
-          messages: s.messages.map((m) =>
-            m.id === assistantMessageId
-              ? { ...m, pendingToolProposals: [...(m.pendingToolProposals ?? []), proposal] }
-              : m
-          ),
-        }));
-      },
+    await executeWorkspaceTurn({
+      session: params.session,
+      text: params.text,
+      customTools: params.customTools,
+      episodicExamples: recalled.mergedEpisodic,
+      recalledContext: recalled.memoryContextText,
+      recallTrace: recalled.recallTrace,
+      verifierMode: params.verifierMode,
+      maxVerificationRetries: params.maxVerificationRetries,
+      routedVia: params.engineMode === 'router' ? 'router' : 'local',
+      signal: localController.signal,
+      getAccessToken: params.getAccessToken,
+      invalidateToken: params.invalidateToken,
+      generateText: activeGenerator,
+      updateSession: trackedUpdate,
+      onAssistantMessageCreated: trackAssistantId,
+      onSaveEpisodic: params.onSaveEpisodic,
     });
-    return;
+  } catch (err) {
+    turnError = err instanceof Error ? err.message : 'Agent turn failed.';
+    throw err;
+  } finally {
+    captureTurnHistory({
+      session: workingSession,
+      assistantMessageId: capturedAssistantId,
+      promptText: params.text,
+      startedAtMs,
+      webSearchEnabled: params.webSearchEnabled,
+      errorMessage: turnError,
+      onRecorded: params.onHistoryRecorded,
+    });
   }
-
-  let activeGenerator = params.localGenerateText;
-  params.abortRef.current?.abort();
-  const localController = new AbortController();
-  params.abortRef.current = localController;
-
-  if (params.engineMode === 'router') {
-    activeGenerator = (msgs, onToken) =>
-      streamRouterReply({ messages: msgs, signal: localController.signal, onToken });
-  } else if (params.modelState.status !== 'ready') {
-    const loaded = await params.loadModel();
-    if (!loaded) return;
-  }
-
-  await executeWorkspaceTurn({
-    session: params.session,
-    text: params.text,
-    customTools: params.customTools,
-    episodicExamples: params.episodicExamples,
-    verifierMode: params.verifierMode,
-    maxVerificationRetries: params.maxVerificationRetries,
-    routedVia: params.engineMode === 'router' ? 'router' : 'local',
-    signal: localController.signal,
-    getAccessToken: params.getAccessToken,
-    invalidateToken: params.invalidateToken,
-    generateText: activeGenerator,
-    updateSession: params.updateSession,
-    onAssistantMessageCreated: params.onAssistantMessageCreated,
-    onSaveEpisodic: params.onSaveEpisodic,
-  });
 }

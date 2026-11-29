@@ -41,15 +41,18 @@ export function buildRouterTools(webSearchEnabled: boolean) {
 export function buildRouterMessages(
   messages: ServerChatMessage[],
   documents: ServerAttachedDocument[],
-  webSearchEnabled: boolean
+  webSearchEnabled: boolean,
+  memoryContext?: string
 ): Array<Record<string, unknown>> {
   const systemText = [
     'You are Lilygpt (Specialist Router Engine), a calm, precise assistant.',
     webSearchEnabled
       ? 'Web search is enabled. Use the webSearch tool for current facts and cite source URLs.'
       : 'Use attached documents and Workspace tools accurately.',
-    'Use gmail_scan, drive_list, and drive_read_backup for read-only lookups; propose gmail_send, gmail_trash, drive_backup, and drive_delete for user approval.',
-  ].join(' ');
+    'Use gmail_scan, drive_list, and drive_read_backup for read-only lookups; propose gmail_send, gmail_trash, gmail_delete_trash, drive_backup, and drive_delete for user approval. ' +
+      'When asked to delete old Trash messages without a timeframe, scan with category "oldTrash" (in:trash older_than:30d) first, then propose gmail_delete_trash.',
+    memoryContext?.trim() ? `\n\nRelevant persistent memory & past research:\n${memoryContext.trim().slice(0, 2400)}` : '',
+  ].filter(Boolean).join(' ');
 
   const out: Array<Record<string, unknown>> = [{ role: 'system', content: systemText }];
 

@@ -16,24 +16,39 @@ async function googleGet(url: string, token: string): Promise<Record<string, unk
 
 async function scanGmail(args: Record<string, unknown>, token: string) {
   const rawCats = Array.isArray(args.categories) ? args.categories.map(String) : [];
-  const clauses: string[] = [];
-  if (rawCats.includes('promotions')) clauses.push('category:promotions');
-  if (rawCats.includes('old30d')) clauses.push('older_than:30d');
-  if (rawCats.includes('spam')) clauses.push('in:spam');
-  if (rawCats.includes('socialUpdates')) clauses.push('(category:social OR category:updates)');
-
-  const categoryExpr = clauses.length > 0 ? `(${clauses.join(' OR ')})` : '';
   const customFilter = typeof args.customFilter === 'string' ? args.customFilter.trim() : '';
-  const query = [categoryExpr, customFilter, '-in:trash'].filter(Boolean).join(' ') || 'in:inbox';
-  const maxResults = Math.min(40, Math.max(1, Number(args.maxResults ?? 15) || 15));
+  const isTrashTarget = rawCats.includes('oldTrash') || /\bin:trash\b/i.test(customFilter);
+
+  let query = '';
+  if (isTrashTarget) {
+    const trashParts: string[] = [];
+    if (!/\bin:trash\b/i.test(customFilter)) trashParts.push('in:trash');
+    if (rawCats.includes('oldTrash') && !/\b(older_than|newer_than):/i.test(customFilter)) {
+      trashParts.push('older_than:30d');
+    }
+    if (customFilter) trashParts.push(customFilter);
+    query = trashParts.join(' ');
+  } else {
+    const clauses: string[] = [];
+    if (rawCats.includes('promotions')) clauses.push('category:promotions');
+    if (rawCats.includes('old30d')) clauses.push('older_than:30d');
+    if (rawCats.includes('spam')) clauses.push('in:spam');
+    if (rawCats.includes('socialUpdates')) clauses.push('(category:social OR category:updates)');
+
+    const categoryExpr = clauses.length > 0 ? `(${clauses.join(' OR ')})` : '';
+    query = [categoryExpr, customFilter, '-in:trash'].filter(Boolean).join(' ') || 'in:inbox';
+  }
+
+  const maxResults = Math.min(100, Math.max(1, Number(args.maxResults ?? 25) || 25));
 
   const params = new URLSearchParams({
     q: query,
     maxResults: String(maxResults),
-    includeSpamTrash: String(rawCats.includes('spam')),
+    includeSpamTrash: String(rawCats.includes('spam') || isTrashTarget),
   });
   const listData = await googleGet(`${GMAIL_API}/messages?${params.toString()}`, token);
   const refs = Array.isArray(listData.messages) ? (listData.messages as Array<{ id: string }>) : [];
+  const matchedIds = refs.map((r) => r.id);
 
   const previews = await Promise.all(
     refs.slice(0, 15).map(async (ref) => {
@@ -57,8 +72,8 @@ async function scanGmail(args: Record<string, unknown>, token: string) {
   );
 
   return {
-    output: { query, totalMatched: refs.length, previews },
-    summary: `Scanned Gmail (${refs.length} match${refs.length === 1 ? '' : 'es'})`,
+    output: { query, totalMatched: matchedIds.length, matchedIds, previews },
+    summary: `Scanned Gmail (${matchedIds.length} match${matchedIds.length === 1 ? '' : 'es'})`,
   };
 }
 

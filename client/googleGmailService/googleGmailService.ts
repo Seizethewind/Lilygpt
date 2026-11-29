@@ -18,7 +18,22 @@ async function gmailFetch(path: string, token: string, init?: RequestInit): Prom
   return res;
 }
 
+function isTrashScan(categories: GmailCleanupCategory[], customFilter: string): boolean {
+  return categories.includes('oldTrash') || /\bin:trash\b/i.test(customFilter);
+}
+
 function buildCleanupQuery(categories: GmailCleanupCategory[], customFilter: string): string {
+  const extra = customFilter.trim();
+  if (isTrashScan(categories, extra)) {
+    const clauses: string[] = [];
+    if (!/\bin:trash\b/i.test(extra)) clauses.push('in:trash');
+    if (categories.includes('oldTrash') && !/\b(older_than|newer_than):/i.test(extra)) {
+      clauses.push('older_than:30d');
+    }
+    if (extra) clauses.push(extra);
+    return clauses.join(' ');
+  }
+
   const clauses: string[] = [];
   if (categories.includes('promotions')) clauses.push('category:promotions');
   if (categories.includes('old30d')) clauses.push('older_than:30d');
@@ -26,7 +41,6 @@ function buildCleanupQuery(categories: GmailCleanupCategory[], customFilter: str
   if (categories.includes('socialUpdates')) clauses.push('(category:social OR category:updates)');
 
   const categoryExpr = clauses.length > 0 ? `(${clauses.join(' OR ')})` : '';
-  const extra = customFilter.trim();
   return [categoryExpr, extra, '-in:trash'].filter(Boolean).join(' ');
 }
 
@@ -57,16 +71,18 @@ export async function runGoogleGmailAction(
   op:
     | { mode: 'scan'; token: string; categories: GmailCleanupCategory[]; customFilter: string; maxIds?: number }
     | { mode: 'trash'; token: string; messageIds: string[] }
+    | { mode: 'deletePermanent'; token: string; messageIds: string[] }
     | { mode: 'send'; token: string; to: string; subject: string; body: string }
 ): Promise<{
   matchedIds?: string[];
   previews?: GmailMessagePreview[];
   trashedCount?: number;
+  deletedCount?: number;
   messageId?: string;
 }> {
   if (op.mode === 'scan') {
     const query = buildCleanupQuery(op.categories, op.customFilter);
-    const includeSpam = op.categories.includes('spam');
+    const includeSpamTrash = op.categories.includes('spam') || isTrashScan(op.categories, op.customFilter);
     const maxIds = op.maxIds ?? 1000;
     const matchedIds: string[] = [];
     let pageToken: string | undefined;
@@ -75,7 +91,7 @@ export async function runGoogleGmailAction(
       const params = new URLSearchParams({
         q: query,
         maxResults: String(Math.min(250, maxIds - matchedIds.length)),
-        includeSpamTrash: String(includeSpam),
+        includeSpamTrash: String(includeSpamTrash),
       });
       if (pageToken) params.set('pageToken', pageToken);
       const listRes = await gmailFetch(`/messages?${params.toString()}`, op.token);
@@ -138,6 +154,20 @@ export async function runGoogleGmailAction(
       trashedCount += ids.length;
     }
     return { trashedCount };
+  }
+
+  if (op.mode === 'deletePermanent') {
+    let deletedCount = 0;
+    for (let i = 0; i < op.messageIds.length; i += 1000) {
+      const ids = op.messageIds.slice(i, i + 1000);
+      await gmailFetch('/messages/batchDelete', op.token, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      deletedCount += ids.length;
+    }
+    return { deletedCount };
   }
 
   const rawMime = [

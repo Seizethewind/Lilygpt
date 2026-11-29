@@ -10,6 +10,8 @@ export async function executeWorkspaceTurn(params: {
   text: string;
   customTools: CustomTool[];
   episodicExamples: EpisodicExample[];
+  recalledContext?: string;
+  recallTrace?: TraceStep | null;
   verifierMode: VerifierProviderMode;
   maxVerificationRetries: number;
   routedVia: 'local' | 'router';
@@ -28,13 +30,14 @@ export async function executeWorkspaceTurn(params: {
   const userMessageId = `msg-user-${Date.now()}`;
   const assistantMessageId = `msg-ai-${Date.now() + 1}`;
   const maxAttempts = Math.min(10, Math.max(1, params.maxVerificationRetries || 10));
+  const initialSteps: TraceStep[] = params.recallTrace ? [params.recallTrace] : [];
 
   const userMsg: ChatMessage = {
     id: userMessageId, role: 'user', content: params.text, createdAt: now, traceSteps: [], sources: [],
   };
   const assistantMsg: ChatMessage = {
     id: assistantMessageId, role: 'assistant', content: '', routedVia: params.routedVia,
-    routingReason: 'Text & growable memory', createdAt: now, traceSteps: [], sources: [], pendingToolProposals: [],
+    routingReason: 'Text & growable memory', createdAt: now, traceSteps: initialSteps, sources: [], pendingToolProposals: [],
   };
   const sessionSnapshot: AgentSession = {
     ...params.session,
@@ -78,8 +81,9 @@ export async function executeWorkspaceTurn(params: {
 
   const localResult = await runLocalAgentTurn({
     session: sessionSnapshot, assistantMessageId, customTools: params.customTools,
-    episodicExamples: params.episodicExamples, getAccessToken: params.getAccessToken,
-    invalidateToken: params.invalidateToken, generateText: params.generateText, onUpdateMessage: applyPatch,
+    episodicExamples: params.episodicExamples, recalledContext: params.recalledContext,
+    getAccessToken: params.getAccessToken, invalidateToken: params.invalidateToken,
+    generateText: params.generateText, onUpdateMessage: applyPatch,
   });
 
   if (localResult.hasPendingProposal || params.signal?.aborted) return;

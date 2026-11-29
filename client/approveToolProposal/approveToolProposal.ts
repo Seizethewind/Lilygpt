@@ -8,6 +8,7 @@ import type {
 import { executeHybridTool } from '../executeHybridTool/executeHybridTool.ts';
 import { runGoogleDriveAction } from '../googleDriveService/googleDriveService.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
+import { recordTurnHistory } from '../historyApiService/historyApiService.ts';
 
 async function executeWorkspaceProposal(params: {
   proposal: PendingToolProposal;
@@ -37,6 +38,12 @@ async function executeWorkspaceProposal(params: {
       const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String) : [];
       const res = await runGoogleGmailAction({ mode: 'trash', token, messageIds: ids });
       return `[Gmail Trash]\nMoved ${res.trashedCount ?? 0} message(s) to Trash.`;
+    }
+
+    if (params.proposal.name === 'gmail_delete_trash') {
+      const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String) : [];
+      const res = await runGoogleGmailAction({ mode: 'deletePermanent', token, messageIds: ids });
+      return `[Gmail Trash Deleted Permanently]\nPermanently deleted ${res.deletedCount ?? 0} message(s) from Trash.`;
     }
 
     if (params.proposal.name === 'drive_backup') {
@@ -76,68 +83,96 @@ export async function approveToolProposal(params: {
   onVirtualFilesUpdated: (files: VirtualFileEntry[]) => void;
   updateSession: (updater: (session: AgentSession) => AgentSession) => void;
 }): Promise<void> {
+  const startedAt = Date.now();
   let executionOutput = '';
 
-  if (
-    params.proposal.targetRuntime === 'gmail-action' ||
-    params.proposal.targetRuntime === 'drive-action'
-  ) {
-    executionOutput = await executeWorkspaceProposal({
-      proposal: params.proposal,
-      getAccessToken: params.getAccessToken,
-      invalidateToken: params.invalidateToken,
-      buildBackupBundle: params.buildBackupBundle,
-    });
-  } else {
-    const executed = await executeHybridTool({
-      name: params.proposal.name,
-      code: params.editedCode,
-      args: params.proposal.sampleArgs,
-      targetRuntime: params.proposal.targetRuntime,
-      virtualPath: params.proposal.virtualPath,
-    });
-
-    if (executed.virtualFiles.length > 0) {
-      params.onVirtualFilesUpdated(executed.virtualFiles);
-    }
-
-    if (params.proposal.targetRuntime === 'js-sandbox') {
-      params.onSaveTool({
-        id: params.proposal.id,
-        name: params.proposal.name,
-        description: params.proposal.description,
-        parametersSchema: params.proposal.parametersSchema,
-        code: params.editedCode,
-        enabled: true,
-        createdAt: new Date().toISOString(),
+  try {
+    if (
+      params.proposal.targetRuntime === 'gmail-action' ||
+      params.proposal.targetRuntime === 'drive-action'
+    ) {
+      executionOutput = await executeWorkspaceProposal({
+        proposal: params.proposal,
+        getAccessToken: params.getAccessToken,
+        invalidateToken: params.invalidateToken,
+        buildBackupBundle: params.buildBackupBundle,
       });
+    } else {
+      const executed = await executeHybridTool({
+        name: params.proposal.name,
+        code: params.editedCode,
+        args: params.proposal.sampleArgs,
+        targetRuntime: params.proposal.targetRuntime,
+        virtualPath: params.proposal.virtualPath,
+      });
+
+      if (executed.virtualFiles.length > 0) {
+        params.onVirtualFilesUpdated(executed.virtualFiles);
+      }
+
+      if (params.proposal.targetRuntime === 'js-sandbox') {
+        params.onSaveTool({
+          id: params.proposal.id,
+          name: params.proposal.name,
+          description: params.proposal.description,
+          parametersSchema: params.proposal.parametersSchema,
+          code: params.editedCode,
+          enabled: true,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      const runtimeLabel =
+        executed.usedRuntime === 'webcontainer'
+          ? '[WebContainer Node.js]\n'
+          : '[Worker Sandbox]\n';
+      executionOutput = `${runtimeLabel}${executed.outputText}`;
     }
 
-    const runtimeLabel =
-      executed.usedRuntime === 'webcontainer'
-        ? '[WebContainer Node.js]\n'
-        : '[Worker Sandbox]\n';
-    executionOutput = `${runtimeLabel}${executed.outputText}`;
-  }
+    params.updateSession((session) => ({
+      ...session,
+      messages: session.messages.map((message) =>
+        message.id !== params.messageId
+          ? message
+          : {
+              ...message,
+              pendingToolProposals: (message.pendingToolProposals ?? []).map((item) =>
+                item.id === params.proposal.id
+                  ? { ...item, code: params.editedCode, status: 'approved', executionOutput }
+                  : item
+              ),
+            }
+      ),
+    }));
 
-  params.updateSession((session) => ({
-    ...session,
-    messages: session.messages.map((message) =>
-      message.id !== params.messageId
-        ? message
-        : {
-            ...message,
-            pendingToolProposals: (message.pendingToolProposals ?? []).map((item) =>
-              item.id === params.proposal.id
-                ? {
-                    ...item,
-                    code: params.editedCode,
-                    status: 'approved',
-                    executionOutput,
-                  }
-                : item
-            ),
-          }
-    ),
-  }));
+    recordTurnHistory({
+      taskRun: {
+        id: `tool-${params.proposal.id}`,
+        messageId: params.messageId,
+        promptSummary: `${params.proposal.name}: ${params.proposal.description}`.slice(0, 240),
+        outcome: 'succeeded',
+        verificationVerdict: 'skipped',
+        provider: params.proposal.targetRuntime,
+        toolNames: [params.proposal.name],
+        durationMs: Date.now() - startedAt,
+      },
+    }).catch(() => {});
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'Tool execution failed.';
+    recordTurnHistory({
+      taskRun: {
+        id: `tool-${params.proposal.id}`,
+        messageId: params.messageId,
+        promptSummary: `${params.proposal.name}: ${params.proposal.description}`.slice(0, 240),
+        outcome: 'failed',
+        verificationVerdict: 'error',
+        provider: params.proposal.targetRuntime,
+        toolNames: [params.proposal.name],
+        errorDetail: errMsg,
+        lesson: `Tool "${params.proposal.name}" failed with: ${errMsg}`,
+        durationMs: Date.now() - startedAt,
+      },
+    }).catch(() => {});
+    throw err;
+  }
 }

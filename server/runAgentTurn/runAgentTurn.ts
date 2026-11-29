@@ -16,6 +16,7 @@ export async function runAgentTurn(params: {
   messages: ServerChatMessage[];
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
+  memoryContext?: string;
   googleAccessToken?: string;
   signal: AbortSignal;
   onTrace: (event: ServerTraceEvent) => void;
@@ -30,11 +31,14 @@ export async function runAgentTurn(params: {
     : [{ functionDeclarations }];
 
   const allSources = new Map<string, ServerGroundingSource>();
+  const memorySuffix = params.memoryContext?.trim()
+    ? `\n\nRelevant persistent memory & past research:\n${params.memoryContext.trim().slice(0, 2400)}`
+    : '';
   const systemInstruction =
     'You are Lilygpt (Specialist Engine powered by Gemini 4 Hydrogen), a calm, precise, tool-using assistant. ' +
     'Cite verified sources when using web search, inspect attached PDFs/images accurately, use evaluateMath for arithmetic, ' +
-    'use gmail_scan / drive_list / drive_read_backup for read-only Workspace lookups, and propose gmail_send / gmail_trash / drive_backup / drive_delete ' +
-    'when the user wants to send, trash, backup, or delete data. Respond in clear structured Markdown.';
+    'use gmail_scan / drive_list / drive_read_backup for read-only Workspace lookups, and propose gmail_send / gmail_trash / gmail_delete_trash / drive_backup / drive_delete ' +
+    'when the user wants to send, trash, permanently delete old Trash (default gmail_scan category "oldTrash" for in:trash older_than:30d), backup, or delete data. Respond in clear structured Markdown.' + memorySuffix;
 
   for (let step = 0; step < 4; step++) {
     if (params.signal.aborted) return;

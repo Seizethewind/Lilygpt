@@ -13,6 +13,7 @@ export async function streamAgentReply(params: {
   documents: AttachedDocument[];
   webSearchEnabled: boolean;
   preferredProvider?: VerifierProviderMode;
+  memoryContext?: string;
   googleAccessToken?: string | null;
   signal: AbortSignal;
   onTrace: (step: TraceStep) => void;
@@ -37,6 +38,7 @@ export async function streamAgentReply(params: {
       documents: params.documents,
       webSearchEnabled: params.webSearchEnabled,
       preferredProvider: params.preferredProvider ?? 'auto',
+      ...(params.memoryContext ? { memoryContext: params.memoryContext } : {}),
     }),
   });
 

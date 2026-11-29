@@ -1,5 +1,4 @@
 import type { VerifierStatusInfo } from '../agentTypes/agentTypes.ts';
-import { buildSecretsHeaders } from '../buildSecretsHeaders/buildSecretsHeaders.ts';
 
 export async function fetchVerifierStatus(): Promise<VerifierStatusInfo> {
   const fallback: VerifierStatusInfo = {
@@ -8,7 +7,7 @@ export async function fetchVerifierStatus(): Promise<VerifierStatusInfo> {
     routerModel: 'gpt-4o-mini',
   };
   try {
-    const response = await fetch('/api/verifier/status', { headers: buildSecretsHeaders() });
+    const response = await fetch('/api/verifier/status');
     if (!response.ok) return fallback;
     return (await response.json()) as VerifierStatusInfo;
   } catch {

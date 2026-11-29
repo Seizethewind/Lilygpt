@@ -7,7 +7,7 @@ import type {
   ServerWorkspaceProposal,
 } from '../serverTypes/serverTypes.ts';
 
-const PROPOSAL_TOOLS = new Set(['gmail_send', 'gmail_trash', 'drive_backup', 'drive_delete']);
+const PROPOSAL_TOOLS = new Set(['gmail_send', 'gmail_trash', 'gmail_delete_trash', 'drive_backup', 'drive_delete']);
 const READ_WORKSPACE_TOOLS = new Set(['gmail_scan', 'drive_list', 'drive_read_backup']);
 
 function describeProposal(toolName: string, args: Record<string, unknown>): string {
@@ -17,6 +17,10 @@ function describeProposal(toolName: string, args: Record<string, unknown>): stri
   if (toolName === 'gmail_trash') {
     const count = Array.isArray(args.messageIds) ? args.messageIds.length : 0;
     return `Move ${count} Gmail message(s) to Trash`;
+  }
+  if (toolName === 'gmail_delete_trash') {
+    const count = Array.isArray(args.messageIds) ? args.messageIds.length : 0;
+    return `Permanently delete ${count} Gmail Trash message(s) (irreversible)`;
   }
   if (toolName === 'drive_backup') {
     return args.overwriteFileId

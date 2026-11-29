@@ -21,6 +21,7 @@ export async function runLocalAgentTurn(params: {
   assistantMessageId: string;
   customTools: CustomTool[];
   episodicExamples: EpisodicExample[];
+  recalledContext?: string;
   correctionFeedback?: string;
   attemptLabel?: string;
   getAccessToken: () => string | null;
@@ -48,6 +49,7 @@ export async function runLocalAgentTurn(params: {
     customTools: params.customTools,
     episodicExamples: params.episodicExamples,
     webContainerAvailable: isIsolated,
+    recalledContext: params.recalledContext,
   });
 
   if (params.correctionFeedback) {

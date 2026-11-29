@@ -1,4 +1,4 @@
-export type WorkspaceTab = 'workspace' | 'documents' | 'tools' | 'settings';
+export type WorkspaceTab = 'workspace' | 'documents' | 'tools' | 'history' | 'settings';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 

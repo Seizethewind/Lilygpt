@@ -38,17 +38,21 @@ export function declareAgentTools(): FunctionDeclaration[] {
     },
     {
       name: 'gmail_scan',
-      description: 'Read-only: scans the user Gmail inbox by category (promotions, old30d, spam, socialUpdates) or custom Gmail query.',
+      description:
+        'Read-only: scans Gmail by category (promotions, old30d, spam, socialUpdates, oldTrash) or custom Gmail query (including "in:trash older_than:30d").',
       parameters: {
         type: Type.OBJECT,
         properties: {
           categories: {
             type: Type.ARRAY,
             items: { type: Type.STRING },
-            description: 'Optional categories: promotions, old30d, spam, socialUpdates.',
+            description: 'Optional categories: promotions, old30d, spam, socialUpdates, oldTrash.',
           },
-          customFilter: { type: Type.STRING, description: 'Optional Gmail search query, e.g. "from:github.com" or "is:unread".' },
-          maxResults: { type: Type.NUMBER, description: 'Maximum previews to return (default 20, max 40).' },
+          customFilter: {
+            type: Type.STRING,
+            description: 'Optional Gmail search query, e.g. "from:github.com", "in:trash older_than:30d", or "in:trash".',
+          },
+          maxResults: { type: Type.NUMBER, description: 'Maximum matched IDs to return (default 25, max 100).' },
         },
       },
     },
@@ -67,12 +71,25 @@ export function declareAgentTools(): FunctionDeclaration[] {
     },
     {
       name: 'gmail_trash',
-      description: 'Destructive (requires user approval card): proposes moving specified Gmail message IDs to Trash.',
+      description: 'Destructive (requires user approval card): proposes moving specified active Gmail message IDs to Trash.',
       parameters: {
         type: Type.OBJECT,
         properties: {
-          messageIds: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Gmail message IDs to trash.' },
-          reason: { type: Type.STRING, description: 'Short reason for trashing these messages.' },
+          messageIds: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Gmail message IDs to move to Trash.' },
+          reason: { type: Type.STRING, description: 'Short reason for moving these messages to Trash.' },
+        },
+        required: ['messageIds'],
+      },
+    },
+    {
+      name: 'gmail_delete_trash',
+      description:
+        'Irreversible (requires user approval card): permanently deletes specified Gmail Trash message IDs. Always scan Trash first with gmail_scan (category "oldTrash" or "in:trash older_than:30d").',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          messageIds: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Gmail Trash message IDs to permanently delete.' },
+          reason: { type: Type.STRING, description: 'Short reason, e.g. "Delete Trash messages older than 30 days".' },
         },
         required: ['messageIds'],
       },

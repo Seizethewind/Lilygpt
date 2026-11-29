@@ -2,6 +2,9 @@ import path from 'node:path';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
+import { handleHistoryRecordsRequest } from '../handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts';
+import { handleHistorySyncRequest } from '../handleHistorySyncRequest/handleHistorySyncRequest.ts';
+import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMemoryRecallRequest.ts';
 import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
 import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
@@ -41,6 +44,17 @@ export async function startServer(): Promise<void> {
   app.get('/api/router/status', handleRouterStatusRequest);
   app.post('/api/router/chat', handleRouterChatRequest);
   app.post('/api/agent/chat', handleAgentChatRequest);
+  app.get('/api/history/status', handleHistoryRecordsRequest);
+  app.get('/api/history/sessions', handleHistorySyncRequest);
+  app.post('/api/history/sync', handleHistorySyncRequest);
+  app.patch('/api/history/sessions/:id', handleHistorySyncRequest);
+  app.delete('/api/history/sessions/:id', handleHistorySyncRequest);
+  app.get('/api/history', handleHistoryRecordsRequest);
+  app.post('/api/history/record', handleHistoryRecordsRequest);
+  app.delete('/api/history/:category/:id', handleHistoryRecordsRequest);
+  app.post('/api/memory/recall', handleMemoryRecallRequest);
+  app.post('/api/memory/store', handleMemoryRecallRequest);
+  app.delete('/api/memory', handleMemoryRecallRequest);
 
   const isProduction = process.env.NODE_ENV === 'production';
 

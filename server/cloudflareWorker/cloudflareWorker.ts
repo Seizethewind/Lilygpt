@@ -1,4 +1,7 @@
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
+import { handleHistoryRecordsRequest } from '../handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts';
+import { handleHistorySyncRequest } from '../handleHistorySyncRequest/handleHistorySyncRequest.ts';
+import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMemoryRecallRequest.ts';
 import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
 import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
@@ -80,6 +83,31 @@ export default {
 
     if (pathname === '/api/agent/chat' && method === 'POST') {
       return runExpressHandlerInWorker(request, handleAgentChatRequest);
+    }
+
+    if ((pathname === '/api/history/status' && method === 'GET') || (pathname === '/api/history' && method === 'GET') || (pathname === '/api/history/record' && method === 'POST')) {
+      return runExpressHandlerInWorker(request, handleHistoryRecordsRequest);
+    }
+
+    if ((pathname === '/api/history/sessions' && method === 'GET') || (pathname === '/api/history/sync' && method === 'POST')) {
+      return runExpressHandlerInWorker(request, handleHistorySyncRequest);
+    }
+
+    const sessionIdMatch = pathname.match(/^\/api\/history\/sessions\/([^/]+)$/);
+    if (sessionIdMatch && (method === 'PATCH' || method === 'DELETE')) {
+      return runExpressHandlerInWorker(request, handleHistorySyncRequest, { id: decodeURIComponent(sessionIdMatch[1]) });
+    }
+
+    const deleteHistoryMatch = pathname.match(/^\/api\/history\/([^/]+)\/([^/]+)$/);
+    if (deleteHistoryMatch && method === 'DELETE') {
+      return runExpressHandlerInWorker(request, handleHistoryRecordsRequest, {
+        category: decodeURIComponent(deleteHistoryMatch[1]),
+        id: decodeURIComponent(deleteHistoryMatch[2]),
+      });
+    }
+
+    if ((pathname === '/api/memory/recall' && method === 'POST') || (pathname === '/api/memory/store' && method === 'POST') || (pathname === '/api/memory' && method === 'DELETE')) {
+      return runExpressHandlerInWorker(request, handleMemoryRecallRequest);
     }
 
     if (pathname.startsWith('/api/')) {

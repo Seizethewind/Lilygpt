@@ -10,7 +10,7 @@ import { verifyMinimumAge } from '../verifyMinimumAge/verifyMinimumAge.ts';
 
 const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/gmail.modify',
+  'https://mail.google.com/',
   'https://www.googleapis.com/auth/user.birthday.read',
 ];
 const auth = getAuth(getApps().length > 0 ? getApp() : initializeApp(firebaseConfig));

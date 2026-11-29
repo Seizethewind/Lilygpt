@@ -18,9 +18,11 @@ import type {
   WorkspaceConfirmRequest,
   WorkspaceTab,
 } from '../agentTypes/agentTypes.ts';
+import type { SupabaseSyncStatus } from '../historyTypes/historyTypes.ts';
 import { RenderConversationPane } from '../renderConversationPane/renderConversationPane.tsx';
 import { RenderDocumentsView } from '../renderDocumentsView/renderDocumentsView.tsx';
 import { RenderErrorBanner } from '../renderErrorBanner/renderErrorBanner.tsx';
+import { RenderHistoryView } from '../renderHistoryView/renderHistoryView.tsx';
 import { RenderSettingsView } from '../renderSettingsView/renderSettingsView.tsx';
 import { RenderToolsView } from '../renderToolsView/renderToolsView.tsx';
 
@@ -45,6 +47,11 @@ export function RenderWorkspaceMain(props: {
   episodicMemoryCount: number;
   themePreference: ThemePreference;
   googleAccount: GoogleAccountState;
+  supabaseSyncStatus: SupabaseSyncStatus;
+  onSyncSupabase: () => Promise<void>;
+  onResumeHistoryChat: (sessionId: string) => void;
+  onFollowUpHistoryPrompt: (text: string) => void;
+  onStartNewChat: () => void;
   getAccessToken: () => string | null;
   invalidateToken: () => void;
   onGoogleSignIn: () => Promise<string | null>;
@@ -101,6 +108,7 @@ export function RenderWorkspaceMain(props: {
           episodicMemoryCount={props.episodicMemoryCount}
           googleAccount={props.googleAccount}
           vaultStats={props.vaultStats}
+          supabaseSyncStatus={props.supabaseSyncStatus}
           onChangeTheme={props.onChangeTheme}
           onChangeEngineMode={props.onChangeEngineMode}
           onSelectPreset={props.onSelectPreset}
@@ -116,6 +124,16 @@ export function RenderWorkspaceMain(props: {
           onExportBackup={props.onExportBackup}
           onImportBackup={props.onImportBackup}
           onRequestConfirm={props.onRequestConfirm}
+        />
+      )}
+
+      {props.activeTab === 'history' && (
+        <RenderHistoryView
+          syncStatus={props.supabaseSyncStatus}
+          onSyncNow={props.onSyncSupabase}
+          onResumeChat={props.onResumeHistoryChat}
+          onFollowUpPrompt={props.onFollowUpHistoryPrompt}
+          onStartNewChat={props.onStartNewChat}
         />
       )}
 

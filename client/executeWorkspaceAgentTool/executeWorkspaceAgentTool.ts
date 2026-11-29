@@ -3,7 +3,7 @@ import { runGoogleDriveAction } from '../googleDriveService/googleDriveService.t
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 
 const WORKSPACE_READ_TOOLS = new Set(['gmail_scan', 'drive_list', 'drive_read_backup']);
-const WORKSPACE_WRITE_TOOLS = new Set(['gmail_send', 'gmail_trash', 'drive_backup', 'drive_delete']);
+const WORKSPACE_WRITE_TOOLS = new Set(['gmail_send', 'gmail_trash', 'gmail_delete_trash', 'drive_backup', 'drive_delete']);
 
 export function isWorkspaceReadTool(name: string): boolean {
   return WORKSPACE_READ_TOOLS.has(name);
@@ -32,6 +32,14 @@ export function buildWorkspaceToolProposal(
     const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String) : [];
     description = `Move ${ids.length} Gmail message(s) to Trash`;
     previewLines = [
+      `Message IDs (${ids.length}): ${ids.slice(0, 10).join(', ')}${ids.length > 10 ? '...' : ''}`,
+      args.reason ? `Reason: ${String(args.reason)}` : '',
+    ].filter(Boolean);
+  } else if (name === 'gmail_delete_trash') {
+    const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String) : [];
+    description = `Permanently delete ${ids.length} Gmail Trash message(s) (irreversible)`;
+    previewLines = [
+      'Warning: Permanent deletion — messages in Trash cannot be recovered.',
       `Message IDs (${ids.length}): ${ids.slice(0, 10).join(', ')}${ids.length > 10 ? '...' : ''}`,
       args.reason ? `Reason: ${String(args.reason)}` : '',
     ].filter(Boolean);
@@ -81,13 +89,14 @@ export async function runWorkspaceReadToolClient(
       const res = await runGoogleGmailAction({
         mode: 'scan',
         token,
-        categories: categories as Array<'promotions' | 'old30d' | 'spam' | 'socialUpdates'>,
+        categories: categories as Array<'promotions' | 'old30d' | 'spam' | 'socialUpdates' | 'oldTrash'>,
         customFilter: customFilter || (categories.length === 0 ? 'in:inbox' : ''),
-        maxIds: Math.min(40, Math.max(1, Number(args.maxResults ?? 20) || 20)),
+        maxIds: Math.min(100, Math.max(1, Number(args.maxResults ?? 25) || 25)),
       });
-      const count = res.matchedIds?.length ?? 0;
+      const matchedIds = res.matchedIds ?? [];
+      const count = matchedIds.length;
       return {
-        output: { matchedCount: count, previews: (res.previews ?? []).slice(0, 15) },
+        output: { matchedCount: count, matchedIds, previews: (res.previews ?? []).slice(0, 15) },
         summary: `Scanned Gmail (${count} match${count === 1 ? '' : 'es'})`,
       };
     }

@@ -29,7 +29,7 @@ export interface ServerTraceEvent {
 }
 
 export interface ServerWorkspaceProposal {
-  toolName: 'gmail_send' | 'gmail_trash' | 'drive_backup' | 'drive_delete';
+  toolName: 'gmail_send' | 'gmail_trash' | 'gmail_delete_trash' | 'drive_backup' | 'drive_delete';
   targetRuntime: 'gmail-action' | 'drive-action';
   description: string;
   args: Record<string, unknown>;

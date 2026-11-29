@@ -7,6 +7,7 @@ import type {
 } from '../agentTypes/agentTypes.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 import { RenderGmailComposeCard } from '../renderGmailComposeCard/renderGmailComposeCard.tsx';
+import { RenderGmailTrashCleanup } from '../renderGmailTrashCleanup/renderGmailTrashCleanup.tsx';
 import { RenderGoogleSignInButton } from '../renderGoogleSignInButton/renderGoogleSignInButton.tsx';
 
 const CATEGORIES: Array<{ id: GmailCleanupCategory; label: string }> = [
@@ -24,7 +25,7 @@ export function RenderGmailPanel(props: {
   onRequestConfirm: (req: WorkspaceConfirmRequest) => void;
   onNotifyResult: (kind: 'Complete' | 'Failed', title: string, detail: string) => void;
 }) {
-  const [mode, setMode] = useState<'cleanup' | 'compose'>('cleanup');
+  const [mode, setMode] = useState<'cleanup' | 'trash' | 'compose'>('cleanup');
   const [categories, setCategories] = useState<GmailCleanupCategory[]>(['promotions', 'old30d', 'spam', 'socialUpdates']);
   const [customFilter, setCustomFilter] = useState('');
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
@@ -94,19 +95,19 @@ export function RenderGmailPanel(props: {
     <div className="rounded-2xl border border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95 p-4 sm:p-5 space-y-3.5">
       <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-[#252A41] pb-3">
         <span className="text-sm font-semibold text-slate-900 dark:text-white">Gmail</span>
-        <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 dark:border-[#252A41] bg-slate-100 dark:bg-[#0D0F1A] p-0.5">
-          {(['cleanup', 'compose'] as const).map((tab) => (
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 dark:border-[#252A41] bg-slate-100 dark:bg-[#0D0F1A] p-0.5">
+          {([{ id: 'cleanup', label: 'Inbox' }, { id: 'trash', label: 'Old Trash' }, { id: 'compose', label: 'Compose' }] as const).map((tab) => (
             <button
-              key={tab}
+              key={tab.id}
               type="button"
-              onClick={() => setMode(tab)}
-              className={`min-h-[34px] rounded-lg px-3 text-xs font-medium capitalize transition-colors ${
-                mode === tab
+              onClick={() => setMode(tab.id)}
+              className={`min-h-[34px] rounded-lg px-2.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                mode === tab.id
                   ? 'bg-white text-slate-950 shadow-sm dark:bg-[#1E2238] dark:text-white'
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
-              {tab}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -121,9 +122,7 @@ export function RenderGmailPanel(props: {
                 <button
                   key={cat.id}
                   type="button"
-                  onClick={() =>
-                    setCategories((prev) => (prev.includes(cat.id) ? prev.filter((item) => item !== cat.id) : [...prev, cat.id]))
-                  }
+                  onClick={() => setCategories((prev) => (prev.includes(cat.id) ? prev.filter((item) => item !== cat.id) : [...prev, cat.id]))}
                   className={`min-h-[38px] rounded-xl border px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
@@ -161,9 +160,7 @@ export function RenderGmailPanel(props: {
                     <input
                       type="checkbox"
                       checked={item.selected}
-                      onChange={() =>
-                        setPreviews((prev) => prev.map((p) => (p.id === item.id ? { ...p, selected: !p.selected } : p)))
-                      }
+                      onChange={() => setPreviews((prev) => prev.map((p) => (p.id === item.id ? { ...p, selected: !p.selected } : p)))}
                       className="mt-0.5 shrink-0"
                     />
                     <div className="min-w-0 flex-1">
@@ -184,13 +181,15 @@ export function RenderGmailPanel(props: {
             </div>
           )}
         </div>
+      ) : mode === 'trash' ? (
+        <RenderGmailTrashCleanup
+          getAccessToken={props.getAccessToken} invalidateToken={props.invalidateToken}
+          onRequestConfirm={props.onRequestConfirm} onNotifyResult={props.onNotifyResult}
+        />
       ) : (
         <RenderGmailComposeCard
-          account={props.account}
-          getAccessToken={props.getAccessToken}
-          invalidateToken={props.invalidateToken}
-          onRequestConfirm={props.onRequestConfirm}
-          onNotifyResult={props.onNotifyResult}
+          account={props.account} getAccessToken={props.getAccessToken} invalidateToken={props.invalidateToken}
+          onRequestConfirm={props.onRequestConfirm} onNotifyResult={props.onNotifyResult}
         />
       )}
     </div>

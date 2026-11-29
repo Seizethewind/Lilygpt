@@ -68,6 +68,7 @@ export async function runRouterAgentTurn(params: {
   messages: ServerChatMessage[];
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
+  memoryContext?: string;
   googleAccessToken?: string;
   signal: AbortSignal;
   onTrace: (event: ServerTraceEvent) => void;
@@ -79,7 +80,7 @@ export async function runRouterAgentTurn(params: {
     throw new Error('Add a Router entry (label, key, URL) in Settings > Server Env to route to Router.');
   }
 
-  const workingMessages = buildRouterMessages(params.messages, params.documents, params.webSearchEnabled);
+  const workingMessages = buildRouterMessages(params.messages, params.documents, params.webSearchEnabled, params.memoryContext);
   const tools = buildRouterTools(params.webSearchEnabled);
   const sourcesMap = new Map<string, ServerGroundingSource>();
 
