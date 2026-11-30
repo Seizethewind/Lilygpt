@@ -34,11 +34,15 @@ export async function runAgentTurn(params: {
   const memorySuffix = params.memoryContext?.trim()
     ? `\n\nRelevant persistent memory & past research:\n${params.memoryContext.trim().slice(0, 2400)}`
     : '';
+  const previewCache = new Map<string, Record<string, unknown>>();
   const systemInstruction =
     'You are Lilygpt (Specialist Engine powered by Gemini 4 Hydrogen), a calm, precise, tool-using assistant. ' +
     'Cite verified sources when using web search, inspect attached PDFs/images accurately, use evaluateMath for arithmetic, ' +
     'use gmail_scan / drive_list / drive_read_backup for read-only Workspace lookups, and propose gmail_send / gmail_trash / gmail_delete_trash / drive_backup / drive_delete ' +
-    'when the user wants to send, trash, permanently delete old Trash (default gmail_scan category "oldTrash" for in:trash older_than:30d), backup, or delete data. Respond in clear structured Markdown.' + memorySuffix;
+    'when the user wants to send, trash, permanently delete old Trash, backup, or delete data. ' +
+    'For active mail older than 30 days (when Trash is not mentioned), scan category "old30d" and propose gmail_trash (passing query "older_than:30d -in:trash" and/or matchedIds). ' +
+    'For Trash deletion (when Trash is mentioned), scan category "oldTrash" (default in:trash older_than:30d) and propose gmail_delete_trash. ' +
+    'Always list scanned or proposed emails clearly with Subject, From, Date, and Snippet. Respond in structured Markdown.' + memorySuffix;
 
   for (let step = 0; step < 4; step++) {
     if (params.signal.aborted) return;
@@ -147,6 +151,7 @@ export async function runAgentTurn(params: {
           args: call.args ?? {},
           documents: params.documents,
           googleAccessToken: params.googleAccessToken,
+          previewCache,
           onProposal: params.onProposal,
         });
         params.onTrace({

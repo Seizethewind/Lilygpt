@@ -5,10 +5,8 @@ import { buildLocalAgentMessages } from '../buildLocalAgentMessages/buildLocalAg
 import { createToolProposal } from '../createToolProposal/createToolProposal.ts';
 import { executeSandboxedJsTool } from '../executeSandboxedJsTool/executeSandboxedJsTool.ts';
 import {
-  buildWorkspaceToolProposal,
-  isWorkspaceReadTool,
-  isWorkspaceWriteTool,
-  runWorkspaceReadToolClient,
+  buildWorkspaceToolProposal, enrichLocalGmailProposalArgs, isWorkspaceReadTool,
+  isWorkspaceWriteTool, runWorkspaceReadToolClient,
 } from '../executeWorkspaceAgentTool/executeWorkspaceAgentTool.ts';
 import { getWebContainerInstance } from '../getWebContainerInstance/getWebContainerInstance.ts';
 import { normalizeWorkspacePath } from '../normalizeWorkspacePath/normalizeWorkspacePath.ts';
@@ -57,6 +55,7 @@ export async function runLocalAgentTurn(params: {
   }
 
   const collectedTrace: TraceStep[] = [];
+  const previewCache = new Map<string, Record<string, unknown>>();
   let finalDraft = '';
   let usedToolName: string | undefined;
   let hasPendingProposal = false;
@@ -106,13 +105,12 @@ export async function runLocalAgentTurn(params: {
     usedToolName = toolCall.name;
 
     if (
-      toolCall.name === 'createTool' ||
-      toolCall.name === 'runNodeScript' ||
-      toolCall.name === 'writeVirtualFile' ||
-      isWorkspaceWriteTool(toolCall.name)
+      toolCall.name === 'createTool' || toolCall.name === 'runNodeScript' ||
+      toolCall.name === 'writeVirtualFile' || isWorkspaceWriteTool(toolCall.name)
     ) {
+      const enrichedArgs = enrichLocalGmailProposalArgs(toolCall.name, toolCall.arguments, previewCache);
       const proposal = isWorkspaceWriteTool(toolCall.name)
-        ? buildWorkspaceToolProposal(toolCall.name, toolCall.arguments)
+        ? buildWorkspaceToolProposal(toolCall.name, enrichedArgs)
         : createToolProposal(toolCall.name, toolCall.arguments, isIsolated);
       const proposeStep: TraceStep = {
         id: proposal.id, type: 'tool_call', label: `Proposed · ${proposal.name}`,
@@ -120,12 +118,8 @@ export async function runLocalAgentTurn(params: {
       };
       collectedTrace.push(proposeStep);
       hasPendingProposal = true;
-      finalDraft =
-        parsed.answer ||
-        `I prepared "${proposal.description}" and paused for your approval before running it.`;
-      params.onUpdateMessage({
-        content: finalDraft, localDraft: finalDraft, traceStep: proposeStep, proposal,
-      });
+      finalDraft = parsed.answer || `I prepared "${proposal.description}" and paused for your approval before running it.`;
+      params.onUpdateMessage({ content: finalDraft, localDraft: finalDraft, traceStep: proposeStep, proposal });
       break;
     }
 
@@ -140,6 +134,11 @@ export async function runLocalAgentTurn(params: {
         const wsRes = await runWorkspaceReadToolClient(
           toolCall.name, toolCall.arguments, params.getAccessToken, params.invalidateToken
         );
+        if (toolCall.name === 'gmail_scan' && Array.isArray(wsRes.output.previews)) {
+          for (const item of wsRes.output.previews as Array<Record<string, unknown>>) {
+            if (typeof item.id === 'string') previewCache.set(item.id, item);
+          }
+        }
         resultOutput = wsRes.output;
         summary = wsRes.summary;
       } else if (toolCall.name === 'listVirtualFiles' || toolCall.name === 'readVirtualFile') {

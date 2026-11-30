@@ -9,6 +9,11 @@ async function googleGet(url: string, token: string): Promise<Record<string, unk
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
+    if (res.status === 403 && /insufficient|scope|permission/i.test(text)) {
+      throw new Error(
+        'Google permission needs refresh: sign out and sign back in under Settings > Account.'
+      );
+    }
     throw new Error(text || `Google API failed (${res.status}).`);
   }
   return (await res.json()) as Record<string, unknown>;
@@ -39,7 +44,7 @@ async function scanGmail(args: Record<string, unknown>, token: string) {
     query = [categoryExpr, customFilter, '-in:trash'].filter(Boolean).join(' ') || 'in:inbox';
   }
 
-  const maxResults = Math.min(100, Math.max(1, Number(args.maxResults ?? 25) || 25));
+  const maxResults = Math.min(100, Math.max(1, Number(args.maxResults ?? 40) || 40));
 
   const params = new URLSearchParams({
     q: query,
@@ -51,7 +56,7 @@ async function scanGmail(args: Record<string, unknown>, token: string) {
   const matchedIds = refs.map((r) => r.id);
 
   const previews = await Promise.all(
-    refs.slice(0, 15).map(async (ref) => {
+    refs.slice(0, 20).map(async (ref) => {
       const msg = await googleGet(
         `${GMAIL_API}/messages/${encodeURIComponent(ref.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
         token
@@ -61,12 +66,14 @@ async function scanGmail(args: Record<string, unknown>, token: string) {
         : [];
       const findHeader = (name: string) =>
         headers.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value ?? '';
+      const from = findHeader('From') || 'Unknown sender';
       return {
         id: String(msg.id ?? ref.id),
-        from: findHeader('From') || 'Unknown',
+        from,
+        sender: from,
         subject: findHeader('Subject') || '(No subject)',
         date: findHeader('Date'),
-        snippet: String(msg.snippet ?? '').slice(0, 160),
+        snippet: String(msg.snippet ?? '').slice(0, 220),
       };
     })
   );

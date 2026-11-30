@@ -54,8 +54,8 @@ export async function dispatchWorkspacePrompt(params: {
 
   const recalled = await prepareTurnMemoryContext(params.text, params.episodicExamples);
   const routing = shouldRouteToSpecialist({
-    documents: params.session.documents,
-    webSearchEnabled: params.webSearchEnabled,
+    documents: params.session.documents, webSearchEnabled: params.webSearchEnabled,
+    promptText: params.text, engineMode: params.engineMode,
   });
 
   try {

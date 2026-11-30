@@ -73,7 +73,7 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/useLocalModelState/useLocalModelState.ts`: `useLocalModelState()` — Manages Qwen3-0.6B worker lifecycle and loading progress state.
 - `client/buildLocalAgentMessages/buildLocalAgentMessages.ts`: `buildLocalAgentMessages()` — Formats local system prompt with retrieved episodic lessons, text documents, and built-in/Workspace tool schemas.
 - `client/searchEpisodicMemory/searchEpisodicMemory.ts`: `searchEpisodicMemory()` — Ranks stored episodic examples and verifier correction lessons by keyword relevance.
-- `client/shouldRouteToSpecialist/shouldRouteToSpecialist.ts`: `shouldRouteToSpecialist()` — Routes PDF/media or web-search turns to Gemini/Router while keeping text chats on the local model.
+- `client/shouldRouteToSpecialist/shouldRouteToSpecialist.ts`: `shouldRouteToSpecialist()` — Routes PDF/media, web-search, and Gmail/Drive workspace prompts to `/api/agent/chat` native tool calling while keeping general text chats on the local model.
 - `client/executeWorkspaceAgentTool/executeWorkspaceAgentTool.ts`: `runWorkspaceReadToolClient()` & `buildWorkspaceToolProposal()` — Auto-runs read-only Gmail/Drive tools and builds approval proposals for mutating Workspace actions.
 - `client/parseModelOutput/parseModelOutput.ts`: `parseModelOutput()` — Separates `<think>` reasoning, `<tool_call>` JSON blocks, and final prose.
 - `client/evaluateLocalMath/evaluateLocalMath.ts`: `evaluateLocalMath()` — Safe browser-side arithmetic evaluator.
@@ -107,7 +107,8 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/localAccountPrefs/localAccountPrefs.ts`: `manageLocalAccountPrefs()` — Reads/writes non-PII local 13+ verification flag and alerts toggle (no username, email, gender, DOB, or tokens).
 - `client/useGoogleWorkspaceAuth/useGoogleWorkspaceAuth.ts`: `useGoogleWorkspaceAuth()` — Firebase Auth Gmail sign-in with Gmail birthday 13+ gate (plus non-persisted fallback DOB), duplicate email prevention, and in-memory token caching (`drive.file`, `https://mail.google.com/`, `user.birthday.read`).
 - `client/googleDriveService/googleDriveService.ts`: `runGoogleDriveAction()` — Dedicated `Lilygpt` Google Drive folder backup, list, restore, overwrite, and delete REST client (progress-only backups).
-- `client/googleGmailService/googleGmailService.ts`: `runGoogleGmailAction()` — Gmail cleanup scanner (`Promotions`, `Old 30d+`, `Spam`, `Social`, `Old Trash`), batch Trash mover, permanent Trash `batchDelete`, and UTF-8 MIME sender.
+- `client/googleGmailQuery/googleGmailQuery.ts`: `gmailFetch()`, `buildCleanupQuery()`, `isTrashScan()`, and `listGmailMessageIds()` — Gmail REST helper, Trash/inbox query builder, and paginated ID collector with 403 permission guidance.
+- `client/googleGmailService/googleGmailService.ts`: `runGoogleGmailAction()` — Gmail cleanup scanner (`Promotions`, `Old 30d+`, `Spam`, `Social`, `Old Trash`), query/ID-aware batch Trash mover, permanent Trash `batchDelete`, and UTF-8 MIME sender.
 - `client/sendTaskAlertEmail/sendTaskAlertEmail.ts`: `sendTaskAlertEmail()` — Sends `[Lilygpt] Complete / Failed / Notice` alerts to the signed-in Gmail address when enabled in Settings.
 - `client/useWorkspaceIntegrations/useWorkspaceIntegrations.ts`: `useWorkspaceIntegrations()` — Coordinates Gmail auth gate, progress-only Drive sync, backup export/import, confirmation modal state, and task email alerts.
 - `client/loadCustomTools/loadCustomTools.ts`: `loadCustomTools()` — Loads saved custom JS tools from `localStorage`.
@@ -132,7 +133,8 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/renderConversationPane/renderConversationPane.tsx`: `RenderConversationPane` — Pure chat workspace with centered Lilygpt hero, 3 icon prompts, message feed, and composer.
 - `client/renderToolEditorCard/renderToolEditorCard.tsx`: `RenderToolEditorCard` — Interactive custom tool and WebContainer/Worker sandbox tester card.
 - `client/renderGmailComposeCard/renderGmailComposeCard.tsx`: `RenderGmailComposeCard` — Gmail compose form with self-draft shortcut and confirmation-gated send.
-- `client/renderGmailTrashCleanup/renderGmailTrashCleanup.tsx`: `RenderGmailTrashCleanup` — Gmail Old Trash scanner (`30d+` default, `14d+`, `7d+`, `All Trash`), preview selector, and confirmation-gated permanent `batchDelete`.
+- `client/renderGmailPreviewList/renderGmailPreviewList.tsx`: `RenderGmailPreviewList` — Detailed Gmail preview checklist displaying Subject, Sender, formatted Date, 2-line Snippet, and Select all/Clear controls.
+- `client/renderGmailTrashCleanup/renderGmailTrashCleanup.tsx`: `RenderGmailTrashCleanup` — Gmail Old Trash scanner (`30d+` default, `14d+`, `7d+`, `All Trash`), detailed preview selector, and confirmation-gated permanent `batchDelete`.
 - `client/renderGmailPanel/renderGmailPanel.tsx`: `RenderGmailPanel` — Gmail Inbox cleanup, Old Trash purge, and Compose panel.
 - `client/renderToolsView/renderToolsView.tsx`: `RenderToolsView` — Built-in tool strip, Gmail cleanup & compose panel, toggleable script editor, custom tools, and virtual files.
 - `client/renderDriveBackupPanel/renderDriveBackupPanel.tsx`: `RenderDriveBackupPanel` — Dedicated Google Drive `Lilygpt` folder backup, restore, update, and delete panel.

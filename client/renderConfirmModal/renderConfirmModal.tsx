@@ -6,15 +6,25 @@ export function RenderConfirmModal(props: {
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!props.request) return null;
+
+  const handleClose = () => {
+    setErrorMsg(null);
+    props.onClose();
+  };
 
   const handleConfirm = async () => {
     if (busy || !props.request) return;
     setBusy(true);
+    setErrorMsg(null);
     try {
       await props.request.onConfirm();
+      setErrorMsg(null);
       props.onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Action failed.');
     } finally {
       setBusy(false);
     }
@@ -60,11 +70,17 @@ export function RenderConfirmModal(props: {
           </div>
         )}
 
+        {errorMsg && (
+          <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+            {errorMsg}
+          </div>
+        )}
+
         <div className="flex items-center justify-end gap-2 pt-1">
           <button
             type="button"
             disabled={busy}
-            onClick={props.onClose}
+            onClick={handleClose}
             className="min-h-[42px] rounded-xl border border-slate-200 dark:border-[#252A41] bg-white dark:bg-[#181B2C] px-4 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1E2238] whitespace-nowrap shrink-0"
           >
             Cancel

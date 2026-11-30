@@ -35,14 +35,16 @@ async function executeWorkspaceProposal(params: {
     }
 
     if (params.proposal.name === 'gmail_trash') {
-      const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String) : [];
-      const res = await runGoogleGmailAction({ mode: 'trash', token, messageIds: ids });
+      const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String).filter(Boolean) : [];
+      const query = typeof args.query === 'string' ? args.query : undefined;
+      const res = await runGoogleGmailAction({ mode: 'trash', token, messageIds: ids, query });
       return `[Gmail Trash]\nMoved ${res.trashedCount ?? 0} message(s) to Trash.`;
     }
 
     if (params.proposal.name === 'gmail_delete_trash') {
-      const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String) : [];
-      const res = await runGoogleGmailAction({ mode: 'deletePermanent', token, messageIds: ids });
+      const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String).filter(Boolean) : [];
+      const query = typeof args.query === 'string' ? args.query : undefined;
+      const res = await runGoogleGmailAction({ mode: 'deletePermanent', token, messageIds: ids, query });
       return `[Gmail Trash Deleted Permanently]\nPermanently deleted ${res.deletedCount ?? 0} message(s) from Trash.`;
     }
 

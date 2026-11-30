@@ -68,7 +68,7 @@ export function RenderToolProposalCard(props: {
       <p className="text-xs text-slate-600 dark:text-slate-300">{props.proposal.description}</p>
 
       {isWorkspaceAction ? (
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 dark:border-[#252A41] bg-white dark:bg-[#0D0F1A] p-2.5 font-mono text-xs text-slate-800 dark:text-slate-100">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-200 dark:border-[#252A41] bg-white dark:bg-[#0D0F1A] p-2.5 font-mono text-xs text-slate-800 dark:text-slate-100">
           {props.proposal.code}
         </pre>
       ) : (

@@ -7,6 +7,7 @@ import type {
 } from '../agentTypes/agentTypes.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 import { RenderGmailComposeCard } from '../renderGmailComposeCard/renderGmailComposeCard.tsx';
+import { RenderGmailPreviewList } from '../renderGmailPreviewList/renderGmailPreviewList.tsx';
 import { RenderGmailTrashCleanup } from '../renderGmailTrashCleanup/renderGmailTrashCleanup.tsx';
 import { RenderGoogleSignInButton } from '../renderGoogleSignInButton/renderGoogleSignInButton.tsx';
 
@@ -154,29 +155,19 @@ export function RenderGmailPanel(props: {
           {statusNote && <p className="text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">{statusNote}</p>}
           {matchedIds.length > 0 && (
             <div className="space-y-2">
-              <div className="max-h-56 divide-y divide-slate-100 dark:divide-[#252A41] overflow-auto rounded-xl border border-slate-200 dark:border-[#252A41]">
-                {previews.map((item) => (
-                  <label key={item.id} className="flex items-start gap-2.5 p-2.5 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-[#181B2C]/60">
-                    <input
-                      type="checkbox"
-                      checked={item.selected}
-                      onChange={() => setPreviews((prev) => prev.map((p) => (p.id === item.id ? { ...p, selected: !p.selected } : p)))}
-                      className="mt-0.5 shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium text-slate-900 dark:text-slate-100">{item.subject}</div>
-                      <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{item.sender}</div>
-                    </div>
-                  </label>
-                ))}
-              </div>
+              <RenderGmailPreviewList
+                totalMatched={matchedIds.length}
+                previews={previews}
+                onToggleItem={(id) => setPreviews((prev) => prev.map((p) => (p.id === id ? { ...p, selected: !p.selected } : p)))}
+                onSelectAll={(selected) => setPreviews((prev) => prev.map((p) => ({ ...p, selected })))}
+              />
               <button
                 type="button"
                 disabled={busy}
                 onClick={confirmTrash}
-                className="w-full min-h-[42px] rounded-xl bg-red-600 px-4 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-50"
+                className="w-full min-h-[42px] rounded-xl bg-red-600 px-4 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-50 tabular-nums"
               >
-                Trash ({matchedIds.length})
+                Trash ({matchedIds.length - previews.filter((p) => !p.selected).length})
               </button>
             </div>
           )}

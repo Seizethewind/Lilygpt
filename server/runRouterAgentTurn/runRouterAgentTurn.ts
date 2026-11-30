@@ -83,6 +83,7 @@ export async function runRouterAgentTurn(params: {
   const workingMessages = buildRouterMessages(params.messages, params.documents, params.webSearchEnabled, params.memoryContext);
   const tools = buildRouterTools(params.webSearchEnabled);
   const sourcesMap = new Map<string, ServerGroundingSource>();
+  const previewCache = new Map<string, Record<string, unknown>>();
 
   for (let step = 0; step < 4; step++) {
     if (params.signal.aborted) return;
@@ -140,6 +141,7 @@ export async function runRouterAgentTurn(params: {
           args: parsedArgs,
           documents: params.documents,
           googleAccessToken: params.googleAccessToken,
+          previewCache,
           onProposal: params.onProposal,
           onSources: (found) => {
             for (const s of found) sourcesMap.set(s.url, s);

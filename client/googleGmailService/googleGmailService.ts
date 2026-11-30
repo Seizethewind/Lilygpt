@@ -1,48 +1,10 @@
 import type { GmailCleanupCategory, GmailMessagePreview } from '../agentTypes/agentTypes.ts';
-
-const GMAIL_API = 'https://gmail.googleapis.com/gmail/v1/users/me';
-
-async function gmailFetch(path: string, token: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(`${GMAIL_API}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(init?.headers ?? {}),
-    },
-  });
-  if (res.status === 401) throw new Error('GOOGLE_TOKEN_EXPIRED');
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(errText || `Gmail request failed (${res.status}).`);
-  }
-  return res;
-}
-
-function isTrashScan(categories: GmailCleanupCategory[], customFilter: string): boolean {
-  return categories.includes('oldTrash') || /\bin:trash\b/i.test(customFilter);
-}
-
-function buildCleanupQuery(categories: GmailCleanupCategory[], customFilter: string): string {
-  const extra = customFilter.trim();
-  if (isTrashScan(categories, extra)) {
-    const clauses: string[] = [];
-    if (!/\bin:trash\b/i.test(extra)) clauses.push('in:trash');
-    if (categories.includes('oldTrash') && !/\b(older_than|newer_than):/i.test(extra)) {
-      clauses.push('older_than:30d');
-    }
-    if (extra) clauses.push(extra);
-    return clauses.join(' ');
-  }
-
-  const clauses: string[] = [];
-  if (categories.includes('promotions')) clauses.push('category:promotions');
-  if (categories.includes('old30d')) clauses.push('older_than:30d');
-  if (categories.includes('spam')) clauses.push('in:spam');
-  if (categories.includes('socialUpdates')) clauses.push('(category:social OR category:updates)');
-
-  const categoryExpr = clauses.length > 0 ? `(${clauses.join(' OR ')})` : '';
-  return [categoryExpr, extra, '-in:trash'].filter(Boolean).join(' ');
-}
+import {
+  buildCleanupQuery,
+  gmailFetch,
+  isTrashScan,
+  listGmailMessageIds,
+} from '../googleGmailQuery/googleGmailQuery.ts';
 
 function toBase64Url(input: string): string {
   const bytes = new TextEncoder().encode(input);
@@ -58,7 +20,6 @@ function encodeMimeSubject(subject: string): string {
   return `=?UTF-8?B?${btoa(binary)}?=`;
 }
 
-/** Strips CR/LF so a header value can never inject extra MIME headers. */
 function sanitizeHeaderValue(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim();
 }
@@ -70,8 +31,8 @@ function getHeader(headers: Array<{ name: string; value: string }>, target: stri
 export async function runGoogleGmailAction(
   op:
     | { mode: 'scan'; token: string; categories: GmailCleanupCategory[]; customFilter: string; maxIds?: number }
-    | { mode: 'trash'; token: string; messageIds: string[] }
-    | { mode: 'deletePermanent'; token: string; messageIds: string[] }
+    | { mode: 'trash'; token: string; messageIds: string[]; query?: string }
+    | { mode: 'deletePermanent'; token: string; messageIds: string[]; query?: string }
     | { mode: 'send'; token: string; to: string; subject: string; body: string }
 ): Promise<{
   matchedIds?: string[];
@@ -83,26 +44,12 @@ export async function runGoogleGmailAction(
   if (op.mode === 'scan') {
     const query = buildCleanupQuery(op.categories, op.customFilter);
     const includeSpamTrash = op.categories.includes('spam') || isTrashScan(op.categories, op.customFilter);
-    const maxIds = op.maxIds ?? 1000;
-    const matchedIds: string[] = [];
-    let pageToken: string | undefined;
-
-    while (matchedIds.length < maxIds) {
-      const params = new URLSearchParams({
-        q: query,
-        maxResults: String(Math.min(250, maxIds - matchedIds.length)),
-        includeSpamTrash: String(includeSpamTrash),
-      });
-      if (pageToken) params.set('pageToken', pageToken);
-      const listRes = await gmailFetch(`/messages?${params.toString()}`, op.token);
-      const data = (await listRes.json()) as {
-        messages?: Array<{ id: string; threadId: string }>;
-        nextPageToken?: string;
-      };
-      for (const m of data.messages ?? []) matchedIds.push(m.id);
-      if (!data.nextPageToken || !(data.messages?.length)) break;
-      pageToken = data.nextPageToken;
-    }
+    const matchedIds = await listGmailMessageIds({
+      token: op.token,
+      query,
+      includeSpamTrash,
+      maxIds: op.maxIds ?? 1000,
+    });
 
     const previewIds = matchedIds.slice(0, 40);
     const previews: GmailMessagePreview[] = [];
@@ -139,9 +86,19 @@ export async function runGoogleGmailAction(
   }
 
   if (op.mode === 'trash') {
+    let targetIds = op.messageIds;
+    if (targetIds.length === 0 && op.query?.trim()) {
+      const safeQuery = /\b-?in:trash\b/i.test(op.query) ? op.query.trim() : `${op.query.trim()} -in:trash`;
+      targetIds = await listGmailMessageIds({
+        token: op.token,
+        query: safeQuery,
+        includeSpamTrash: /\bin:spam\b/i.test(safeQuery),
+        maxIds: 1000,
+      });
+    }
     let trashedCount = 0;
-    for (let i = 0; i < op.messageIds.length; i += 1000) {
-      const ids = op.messageIds.slice(i, i + 1000);
+    for (let i = 0; i < targetIds.length; i += 1000) {
+      const ids = targetIds.slice(i, i + 1000);
       await gmailFetch('/messages/batchModify', op.token, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -157,9 +114,20 @@ export async function runGoogleGmailAction(
   }
 
   if (op.mode === 'deletePermanent') {
+    let targetIds = op.messageIds;
+    if (targetIds.length === 0 && op.query?.trim()) {
+      const trimmed = op.query.trim();
+      const safeTrashQuery = /\bin:trash\b/i.test(trimmed) ? trimmed : `in:trash ${trimmed}`;
+      targetIds = await listGmailMessageIds({
+        token: op.token,
+        query: safeTrashQuery,
+        includeSpamTrash: true,
+        maxIds: 1000,
+      });
+    }
     let deletedCount = 0;
-    for (let i = 0; i < op.messageIds.length; i += 1000) {
-      const ids = op.messageIds.slice(i, i + 1000);
+    for (let i = 0; i < targetIds.length; i += 1000) {
+      const ids = targetIds.slice(i, i + 1000);
       await gmailFetch('/messages/batchDelete', op.token, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

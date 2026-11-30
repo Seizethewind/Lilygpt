@@ -4,6 +4,7 @@ import type {
   WorkspaceConfirmRequest,
 } from '../agentTypes/agentTypes.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
+import { RenderGmailPreviewList } from '../renderGmailPreviewList/renderGmailPreviewList.tsx';
 
 type TrashAgePreset = '30d' | '14d' | '7d' | 'all';
 
@@ -128,24 +129,12 @@ export function RenderGmailTrashCleanup(props: {
 
       {matchedIds.length > 0 && (
         <div className="space-y-2">
-          <div className="max-h-56 divide-y divide-slate-100 dark:divide-[#252A41] overflow-auto rounded-xl border border-slate-200 dark:border-[#252A41]">
-            {previews.map((item) => (
-              <label key={item.id} className="flex items-start gap-2.5 p-2.5 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-[#181B2C]/60">
-                <input
-                  type="checkbox"
-                  checked={item.selected}
-                  onChange={() =>
-                    setPreviews((prev) => prev.map((p) => (p.id === item.id ? { ...p, selected: !p.selected } : p)))
-                  }
-                  className="mt-0.5 shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-slate-900 dark:text-slate-100">{item.subject}</div>
-                  <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{item.sender}</div>
-                </div>
-              </label>
-            ))}
-          </div>
+          <RenderGmailPreviewList
+            totalMatched={matchedIds.length}
+            previews={previews}
+            onToggleItem={(id) => setPreviews((prev) => prev.map((p) => (p.id === id ? { ...p, selected: !p.selected } : p)))}
+            onSelectAll={(selected) => setPreviews((prev) => prev.map((p) => ({ ...p, selected })))}
+          />
           <button
             type="button"
             disabled={busy || selectedCount === 0}
