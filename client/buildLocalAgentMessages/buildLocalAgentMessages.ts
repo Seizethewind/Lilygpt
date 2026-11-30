@@ -58,7 +58,7 @@ export function buildLocalAgentMessages(params: {
     '- gmail_scan: {"categories": ["promotions"|"old30d"|"spam"|"socialUpdates"|"oldTrash"], "customFilter": "optional query (e.g. in:trash older_than:14d)", "maxResults": 40}',
     '- gmail_send: {"to": "email@example.com", "subject": "subject", "body": "message text"}',
     '- gmail_trash: {"messageIds": ["id1"], "query": "older_than:30d -in:trash", "reason": "Move mail older than 30 days to Trash"}',
-    '- gmail_delete_trash: {"messageIds": ["id1"], "query": "in:trash older_than:30d", "reason": "Delete Trash messages older than 30 days"} (for active 30d+ mail use gmail_trash; for Trash use gmail_delete_trash; always report Subject, From, Date, and Snippet)',
+    '- gmail_delete_trash: {"messageIds": ["id1"], "query": "in:trash older_than:30d", "reason": "Delete Trash messages older than 30 days"} (for active 30d+ mail call gmail_trash immediately after gmail_scan; for Trash call gmail_delete_trash immediately; summarize up to 10 highlights with Subject, From, Date, and Snippet plus the total matched count)',
     '- drive_list: {}',
     '- drive_read_backup: {"fileId": "driveFileId"}',
     '- drive_backup: {"overwriteFileId": "optionalId", "note": "summary"}',

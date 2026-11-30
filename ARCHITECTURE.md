@@ -73,8 +73,8 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/useLocalModelState/useLocalModelState.ts`: `useLocalModelState()` — Manages Qwen3-0.6B worker lifecycle and loading progress state.
 - `client/buildLocalAgentMessages/buildLocalAgentMessages.ts`: `buildLocalAgentMessages()` — Formats local system prompt with retrieved episodic lessons, text documents, and built-in/Workspace tool schemas.
 - `client/searchEpisodicMemory/searchEpisodicMemory.ts`: `searchEpisodicMemory()` — Ranks stored episodic examples and verifier correction lessons by keyword relevance.
-- `client/shouldRouteToSpecialist/shouldRouteToSpecialist.ts`: `shouldRouteToSpecialist()` — Routes PDF/media, web-search, and Gmail/Drive workspace prompts to `/api/agent/chat` native tool calling while keeping general text chats on the local model.
-- `client/executeWorkspaceAgentTool/executeWorkspaceAgentTool.ts`: `runWorkspaceReadToolClient()` & `buildWorkspaceToolProposal()` — Auto-runs read-only Gmail/Drive tools and builds approval proposals for mutating Workspace actions.
+- `client/shouldRouteToSpecialist/shouldRouteToSpecialist.ts`: `shouldRouteToSpecialist()` — Routes PDF/media, web-search, and Gmail/Drive workspace prompts (and active Workspace follow-ups) to `/api/agent/chat` native tool calling while keeping general text chats on the local model.
+- `client/executeWorkspaceAgentTool/executeWorkspaceAgentTool.ts`: `runWorkspaceReadToolClient()` & `buildWorkspaceToolProposal()` — Auto-runs read-only Gmail/Drive tools with grounded trace summaries and builds approval proposals for mutating Workspace actions.
 - `client/parseModelOutput/parseModelOutput.ts`: `parseModelOutput()` — Separates `<think>` reasoning, `<tool_call>` JSON blocks, and final prose.
 - `client/evaluateLocalMath/evaluateLocalMath.ts`: `evaluateLocalMath()` — Safe browser-side arithmetic evaluator.
 - `client/runBuiltInClientTool/runBuiltInClientTool.ts`: `runBuiltInClientTool()` — Executes built-in tools locally in the browser.

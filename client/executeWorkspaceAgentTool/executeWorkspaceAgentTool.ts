@@ -137,14 +137,20 @@ export async function runWorkspaceReadToolClient(
       });
       const matchedIds = res.matchedIds ?? [];
       const count = matchedIds.length;
+      const previews = (res.previews ?? []).slice(0, 20);
+      const previewLines = previews
+        .map((p, i) => `#${i + 1} [${p.id}] ${p.subject} | ${p.sender} | ${p.date} | ${p.snippet.slice(0, 80)}`)
+        .join('\n');
       return {
         output: {
           matchedCount: count,
           matchedIds,
           query: customFilter || categories.join(', '),
-          previews: (res.previews ?? []).slice(0, 20),
+          previews,
         },
-        summary: `Scanned Gmail (${count} match${count === 1 ? '' : 'es'})`,
+        summary: previewLines
+          ? `Scanned Gmail (${count} match${count === 1 ? '' : 'es'}):\n${previewLines}`
+          : `Scanned Gmail (${count} match${count === 1 ? '' : 'es'})`,
       };
     }
 

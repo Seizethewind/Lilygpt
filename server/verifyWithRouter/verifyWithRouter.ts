@@ -58,6 +58,8 @@ export async function verifyWithRouter(
               role: 'system',
               content:
                 `You are a strict anti-hallucination fact-check auditor for Lilygpt (${attemptLabel}). ` +
+                'Treat Tool Trace outputs (e.g. gmail_scan, drive_list) as verified ground truth even when Documents is None; ' +
+                'listing a capped subset (e.g. up to 10 emails) while accurately stating the total matched count is valid and not a hallucination. ' +
                 'Return valid JSON with keys: hallucinationDetected (boolean), issues (string[]), correctedContent (string), lesson (string — a 1-sentence rule for future prompts).',
             },
             {

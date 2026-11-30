@@ -40,9 +40,9 @@ export async function runAgentTurn(params: {
     'Cite verified sources when using web search, inspect attached PDFs/images accurately, use evaluateMath for arithmetic, ' +
     'use gmail_scan / drive_list / drive_read_backup for read-only Workspace lookups, and propose gmail_send / gmail_trash / gmail_delete_trash / drive_backup / drive_delete ' +
     'when the user wants to send, trash, permanently delete old Trash, backup, or delete data. ' +
-    'For active mail older than 30 days (when Trash is not mentioned), scan category "old30d" and propose gmail_trash (passing query "older_than:30d -in:trash" and/or matchedIds). ' +
-    'For Trash deletion (when Trash is mentioned), scan category "oldTrash" (default in:trash older_than:30d) and propose gmail_delete_trash. ' +
-    'Always list scanned or proposed emails clearly with Subject, From, Date, and Snippet. Respond in structured Markdown.' + memorySuffix;
+    'For active mail older than 30 days (when Trash is not mentioned), scan category "old30d" and immediately propose gmail_trash (passing query "older_than:30d -in:trash" and/or matchedIds). ' +
+    'For Trash deletion (when Trash is mentioned), scan category "oldTrash" (default in:trash older_than:30d) and immediately propose gmail_delete_trash. ' +
+    'Do not exhaust tokens listing dozens of emails in prose before proposing the deletion tool; show up to 10 detailed highlights (Subject, From, Date, Snippet) plus the exact total match count in structured Markdown.' + memorySuffix;
 
   for (let step = 0; step < 4; step++) {
     if (params.signal.aborted) return;

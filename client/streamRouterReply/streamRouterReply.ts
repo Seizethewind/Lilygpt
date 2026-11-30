@@ -16,7 +16,7 @@ export async function streamRouterReply(params: {
     signal: params.signal,
     body: JSON.stringify({
       messages: params.messages,
-      maxNewTokens: params.maxNewTokens ?? 768,
+      maxNewTokens: params.maxNewTokens ?? 1536,
     }),
   });
 

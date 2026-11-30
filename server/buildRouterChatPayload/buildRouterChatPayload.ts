@@ -50,9 +50,9 @@ export function buildRouterMessages(
       ? 'Web search is enabled. Use the webSearch tool for current facts and cite source URLs.'
       : 'Use attached documents and Workspace tools accurately.',
     'Use gmail_scan, drive_list, and drive_read_backup for read-only lookups; propose gmail_send, gmail_trash, gmail_delete_trash, drive_backup, and drive_delete for user approval. ' +
-      'For deleting mail older than 30 days without mentioning Trash, scan category "old30d" and propose gmail_trash (passing query "older_than:30d -in:trash" and/or messageIds). ' +
-      'When Trash is mentioned, scan category "oldTrash" (default in:trash older_than:30d) and propose gmail_delete_trash. ' +
-      'Always present matched emails in detail with Subject, From, Date, and Snippet.',
+      'For deleting mail older than 30 days without mentioning Trash, scan category "old30d" and immediately propose gmail_trash (passing query "older_than:30d -in:trash" and/or messageIds). ' +
+      'When Trash is mentioned, scan category "oldTrash" (default in:trash older_than:30d) and immediately propose gmail_delete_trash. ' +
+      'Show up to 10 detailed highlights (Subject, From, Date, Snippet) plus the exact total matched count without truncating before tool calls.',
     memoryContext?.trim() ? `\n\nRelevant persistent memory & past research:\n${memoryContext.trim().slice(0, 2400)}` : '',
   ].filter(Boolean).join(' ');
 
