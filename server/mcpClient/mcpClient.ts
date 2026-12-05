@@ -50,7 +50,8 @@ async function postMcpRpc(params: {
     'Content-Type': 'application/json',
     Accept: 'application/json, text/event-stream',
   };
-  if (params.server.apiKey) headers.Authorization = `Bearer ${params.server.apiKey}`;
+  const cleanKey = params.server.apiKey.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '').trim();
+  if (cleanKey) headers.Authorization = `Bearer ${cleanKey}`;
   if (params.sessionId) headers['mcp-session-id'] = params.sessionId;
 
   const res = await fetch(url, {

@@ -7,11 +7,14 @@ import {
   saveInboundMcpSecret,
 } from '../mcpClientService/mcpClientService.ts';
 
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+
 export function RenderInboundMcpCard(props: {
   onRequestConfirm: (req: WorkspaceConfirmRequest) => void;
 }) {
   const [status, setStatus] = useState<InboundMcpStatus | null>(null);
   const [customToken, setCustomToken] = useState('');
+  const cleanCustomToken = customToken.replace(INVISIBLE_CHARS_RE, '').trim();
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [oneTimeSecret, setOneTimeSecret] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -62,12 +65,12 @@ export function RenderInboundMcpCard(props: {
 
   const handleSaveCustom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isBusy || customToken.trim().length < 16) return;
+    if (isBusy || cleanCustomToken.length < 16) return;
     setIsBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await saveInboundMcpSecret({ token: customToken.trim() });
+      const res = await saveInboundMcpSecret({ token: cleanCustomToken });
       setStatus(res.status);
       setCustomToken('');
       setShowCustomForm(false);
@@ -169,7 +172,7 @@ export function RenderInboundMcpCard(props: {
           />
           <button
             type="submit"
-            disabled={isBusy || customToken.trim().length < 16}
+            disabled={isBusy || cleanCustomToken.length < 16}
             className="min-h-[34px] rounded-xl bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-45 whitespace-nowrap"
           >
             Save token

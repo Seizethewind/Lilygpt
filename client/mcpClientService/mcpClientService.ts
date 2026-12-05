@@ -31,7 +31,7 @@ async function authHeaders(withJson = false): Promise<Record<string, string>> {
   const token = await getFirebaseIdToken();
   if (!token) throw new Error('Sign in with Google to use MCP tools and secrets.');
   return {
-    Authorization: `Bearer ${token}`,
+    'x-firebase-id-token': token,
     ...(withJson ? { 'Content-Type': 'application/json' } : {}),
   };
 }

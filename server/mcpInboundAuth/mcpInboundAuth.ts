@@ -23,10 +23,16 @@ function maskToken(token: string): string {
   return token.length > 6 ? `••••${token.slice(-6)}` : '••••';
 }
 
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+
+function cleanSecret(raw: string): string {
+  return raw.replace(INVISIBLE_CHARS_RE, '').trim();
+}
+
 function normalizeStored(raw: unknown): StoredInboundAuth | null {
   if (!raw || typeof raw !== 'object') return null;
   const rec = raw as Record<string, unknown>;
-  const token = typeof rec.token === 'string' ? rec.token.trim() : '';
+  const token = typeof rec.token === 'string' ? cleanSecret(rec.token) : '';
   if (!token) return null;
   return {
     token,
@@ -95,9 +101,12 @@ export function getInboundMcpStatus(): InboundMcpStatusView {
 }
 
 export async function saveInboundMcpToken(params: { token: string; ownerUid?: string }): Promise<InboundMcpStatusView> {
-  const cleanToken = params.token.trim();
+  const cleanToken = cleanSecret(params.token);
   if (cleanToken.length < 16 || cleanToken.length > 512) {
     throw new Error('MCP_AUTH_TOKEN must be between 16 and 512 characters.');
+  }
+  if (/[^\x21-\x7E]/.test(cleanToken)) {
+    throw new Error('MCP_AUTH_TOKEN must contain only printable ASCII characters without spaces.');
   }
   const next: StoredInboundAuth = {
     token: cleanToken,
@@ -132,7 +141,7 @@ export async function verifyMcpBearerHeader(
   if (!authHeader || !authHeader.toLowerCase().startsWith('bearer ')) {
     return { ok: false, status: 401, message: 'Unauthorized: Bearer MCP token required.' };
   }
-  const provided = authHeader.slice(7).trim();
+  const provided = cleanSecret(authHeader.slice(7));
   if (!provided || !constantTimeEqual(provided, active.token)) {
     return { ok: false, status: 401, message: 'Unauthorized: invalid MCP Bearer token.' };
   }
