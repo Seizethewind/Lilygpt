@@ -5,7 +5,7 @@ export function filterSlashCommands(prompt: string): SlashCommandEntry[] {
   if (!trimmed.startsWith('/') || trimmed.includes('\n')) return [];
   const parts = trimmed.split(/\s+/);
   const first = (parts[0] ?? '').toLowerCase();
-  const hasSub = first === '/mail' || first === '/delete' || first === '/mcp';
+  const hasSub = first === '/mail' || first === '/delete' || first === '/mcp' || first === '/telegram';
   if ((!hasSub && parts.length > 1) || (hasSub && parts.length > 2) || trimmed.includes(':')) {
     return [];
   }
@@ -36,7 +36,7 @@ export function handleSlashComposerKeyDown(params: {
   if (key === 'Enter' && !shiftKey) {
     params.onPreventDefault();
     const trimmed = prompt.trim().toLowerCase();
-    if (items.length > 0 && (trimmed === '/' || trimmed === '/mail' || trimmed === '/delete' || trimmed === '/mcp')) {
+    if (items.length > 0 && (trimmed === '/' || trimmed === '/mail' || trimmed === '/delete' || trimmed === '/mcp' || trimmed === '/telegram')) {
       params.onSelect(items[activeIndex].template);
       return;
     }

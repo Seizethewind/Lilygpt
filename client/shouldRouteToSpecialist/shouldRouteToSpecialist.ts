@@ -1,15 +1,15 @@
 import type { AttachedDocument, ChatMessage, ComputeEngineMode } from '../agentTypes/agentTypes.ts';
 
 const WORKSPACE_INTENT_RE =
-  /https?:\/\/[^\s]+|\b(gmail|e-?mail|mails?|inbox|spam|trash|promotions|unread|older_than|reply|draft|archive|drive|backup|folder|calendar|events?|meetings?|schedule|agenda|tasks?|to-?dos?|reminders?|deadline|webpage|website|article|mcp|discord|webhook|uma(?:musume)?)\b|\b(clean\s*up|cleanup|delete|trash|remove|scan|list|find|check|reschedule|book)\b.{0,40}\b(messages?|30\s*d(?:ays?)?|older\s+than|files?|events?|tasks?|tools?|alerts?)\b/i;
+  /https?:\/\/[^\s]+|\b(gmail|e-?mail|mails?|inbox|spam|trash|promotions|unread|older_than|reply|draft|archive|drive|backup|folder|calendar|events?|meetings?|schedule|agenda|tasks?|to-?dos?|reminders?|deadline|webpage|website|article|mcp|discord|telegram|tg|webhook|notifications?|pairing|uma(?:musume)?)\b|\b(clean\s*up|cleanup|delete|trash|remove|scan|list|find|check|reschedule|book)\b.{0,40}\b(messages?|30\s*d(?:ays?)?|older\s+than|files?|events?|tasks?|tools?|alerts?|telegram|connection|bot)\b/i;
 
 function hasRecentWorkspaceContext(messages?: ChatMessage[]): boolean {
   if (!messages?.length) return false;
   return messages.slice(-4).some(
     (m) =>
       WORKSPACE_INTENT_RE.test(m.content) ||
-      m.traceSteps.some((t) => /\b(gmail|drive|calendar|tasks|webpage|mcp)/i.test(t.label)) ||
-      (m.pendingToolProposals ?? []).some((p) => /^(gmail|drive|calendar|tasks|mcp)_/i.test(p.name))
+      m.traceSteps.some((t) => /\b(gmail|drive|calendar|tasks|webpage|telegram|mcp)/i.test(t.label)) ||
+      (m.pendingToolProposals ?? []).some((p) => /^(gmail|drive|calendar|tasks|telegram|mcp)_/i.test(p.name))
   );
 }
 

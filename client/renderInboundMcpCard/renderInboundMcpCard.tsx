@@ -184,7 +184,7 @@ export function RenderInboundMcpCard(props: {
       {notice && <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">{notice}</p>}
 
       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-        Exposed read-only tools: <span className="font-mono">lilygpt_status</span>, <span className="font-mono">lilygpt_math</span>, <span className="font-mono">lilygpt_fetch_webpage</span>, <span className="font-mono">lilygpt_weather</span>, <span className="font-mono">lilygpt_memory_recall</span>, <span className="font-mono">lilygpt_history_summary</span>.
+        Exposed read-only tools: <span className="font-mono">lilygpt_status</span>, <span className="font-mono">lilygpt_math</span>, <span className="font-mono">lilygpt_fetch_webpage</span>, <span className="font-mono">lilygpt_weather</span>, <span className="font-mono">lilygpt_telegram_status</span>, <span className="font-mono">lilygpt_memory_recall</span>, <span className="font-mono">lilygpt_history_summary</span>.
       </p>
     </div>
   );

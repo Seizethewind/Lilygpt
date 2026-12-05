@@ -1,13 +1,8 @@
-import type {
-  AgentSession,
-  CustomTool,
-  PendingToolProposal,
-  VirtualFileEntry,
-  WorkspaceBackupBundle,
-} from '../agentTypes/agentTypes.ts';
+import type { AgentSession, CustomTool, PendingToolProposal, VirtualFileEntry, WorkspaceBackupBundle } from '../agentTypes/agentTypes.ts';
 import { buildProposalAlertSummary } from '../buildTaskAlertSummary/buildTaskAlertSummary.ts';
 import { executeExtendedProposal } from '../executeExtendedProposal/executeExtendedProposal.ts';
 import { executeHybridTool } from '../executeHybridTool/executeHybridTool.ts';
+import { executeTelegramProposal } from '../telegram/telegramSlashCommand.ts';
 import { runGoogleDriveAction } from '../googleDriveService/googleDriveService.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 import { recordTurnHistory } from '../historyApiService/historyApiService.ts';
@@ -96,20 +91,15 @@ export async function approveToolProposal(params: {
   let executionOutput = '';
 
   try {
-    if (
-      params.proposal.targetRuntime === 'gmail-action' ||
-      params.proposal.targetRuntime === 'drive-action' ||
-      params.proposal.targetRuntime === 'calendar-action' ||
-      params.proposal.targetRuntime === 'tasks-action'
-    ) {
+    if (['gmail-action', 'drive-action', 'calendar-action', 'tasks-action'].includes(params.proposal.targetRuntime)) {
       executionOutput = await executeWorkspaceProposal({
-        proposal: params.proposal,
-        getAccessToken: params.getAccessToken,
-        invalidateToken: params.invalidateToken,
-        buildBackupBundle: params.buildBackupBundle,
+        proposal: params.proposal, getAccessToken: params.getAccessToken,
+        invalidateToken: params.invalidateToken, buildBackupBundle: params.buildBackupBundle,
       });
     } else if (params.proposal.targetRuntime === 'mcp-action') {
       executionOutput = await executeMcpProposal(params.proposal);
+    } else if (params.proposal.targetRuntime === 'telegram-action') {
+      executionOutput = await executeTelegramProposal(params.proposal);
     } else {
       const executed = await executeHybridTool({
         name: params.proposal.name,
@@ -170,8 +160,10 @@ export async function approveToolProposal(params: {
         durationMs: Date.now() - startedAt,
       },
     }).catch(() => {});
-    const alert = buildProposalAlertSummary({ proposal: params.proposal, executionOutput });
-    params.onNotifyResult?.('Complete', alert.title, alert.detail, alert.bullets);
+    if (params.proposal.targetRuntime !== 'telegram-action') {
+      const alert = buildProposalAlertSummary({ proposal: params.proposal, executionOutput });
+      params.onNotifyResult?.('Complete', alert.title, alert.detail, alert.bullets);
+    }
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'Tool execution failed.';
     const failAlert = buildProposalAlertSummary({ proposal: params.proposal, errorMessage: errMsg });

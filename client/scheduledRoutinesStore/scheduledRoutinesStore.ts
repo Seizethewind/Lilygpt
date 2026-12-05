@@ -2,7 +2,7 @@ import type { ScheduledRoutine } from '../assistantSuiteTypes/assistantSuiteType
 import { listCalendarEvents, listGoogleTasks } from '../googleCalendarTasksService/googleCalendarTasksService.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 import type { NotificationChannelOverride, WeatherLocationPref } from '../notificationTypes/notificationTypes.ts';
-import { fetchDailyWeatherForecast } from '../telegramNotificationService/telegramNotificationService.ts';
+import { fetchDailyWeatherForecast } from '../telegram/telegramService.ts';
 
 const STORAGE_KEY = 'lilygpt.routines.v1';
 

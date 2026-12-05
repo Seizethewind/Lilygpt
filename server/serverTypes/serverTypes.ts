@@ -42,8 +42,9 @@ export interface ServerWorkspaceProposal {
     | 'calendar_update'
     | 'tasks_create'
     | 'tasks_complete'
+    | 'telegram_send'
     | 'mcp_tool_call';
-  targetRuntime: 'gmail-action' | 'drive-action' | 'calendar-action' | 'tasks-action' | 'mcp-action';
+  targetRuntime: 'gmail-action' | 'drive-action' | 'calendar-action' | 'tasks-action' | 'telegram-action' | 'mcp-action';
   description: string;
   args: Record<string, unknown>;
 }

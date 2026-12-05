@@ -6,7 +6,7 @@ import type {
   TelegramNotificationPrefs,
 } from '../notificationTypes/notificationTypes.ts';
 import { sendTaskAlertEmail } from '../sendTaskAlertEmail/sendTaskAlertEmail.ts';
-import { sendTelegramNotification } from '../telegramNotificationService/telegramNotificationService.ts';
+import { sendTelegramNotification } from '../telegram/telegramService.ts';
 
 function isTelegramCategoryEnabled(
   prefs: TelegramNotificationPrefs,

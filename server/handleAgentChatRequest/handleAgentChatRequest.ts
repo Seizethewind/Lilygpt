@@ -93,6 +93,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
           documents,
           webSearchEnabled,
           memoryContext,
+          userId: user.uid,
           googleAccessToken,
           signal: abortController.signal,
           onTrace: (trace) => emitEvent('trace', trace),

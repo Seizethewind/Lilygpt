@@ -26,6 +26,7 @@ function formatMessagePreviewLines(args: Record<string, unknown>, ids: string[])
 
 function resolveRuntime(name: string): ToolExecutionRuntime {
   if (name === 'mcp_tool_call') return 'mcp-action';
+  if (name === 'telegram_send') return 'telegram-action';
   if (name.startsWith('gmail_')) return 'gmail-action';
   if (name.startsWith('calendar_')) return 'calendar-action';
   if (name.startsWith('tasks_')) return 'tasks-action';
@@ -85,6 +86,20 @@ export function buildWorkspaceProposalData(
   } else if (name === 'drive_delete') {
     description = `Delete Drive backup ${String(args.fileName ?? args.fileId ?? '')}`.trim();
     previewLines = [`File ID: ${String(args.fileId ?? '')}`];
+  } else if (name === 'telegram_send') {
+    const kind = String(args.kind ?? 'Notice');
+    const title = String(args.title ?? 'Lilygpt Update');
+    const detail = String(args.detail ?? args.message ?? '');
+    const bullets = Array.isArray(args.bullets) ? args.bullets.map(String).filter(Boolean) : [];
+    description = `Telegram ${kind} · "${title}"`;
+    previewLines = [
+      args.pairedLabel ? `Recipient: ${String(args.pairedLabel)}` : '',
+      args.botUsername ? `Bot: @${String(args.botUsername).replace(/^@/, '')}` : '',
+      `Kind: ${kind}`,
+      `Title: ${title}`,
+      `Message:\n${detail}`,
+      ...(bullets.length > 0 ? [`Bullets:\n${bullets.map((b) => `• ${b}`).join('\n')}`] : []),
+    ].filter(Boolean);
   } else if (name === 'mcp_tool_call') {
     const serverLabel = String(args.serverLabel ?? 'External MCP');
     const toolName = String(args.toolName ?? 'tool');

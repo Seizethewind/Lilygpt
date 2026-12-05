@@ -7,7 +7,8 @@ import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMe
 import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
 import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
-import { handleTelegramNotificationRequest } from '../handleTelegramNotificationRequest/handleTelegramNotificationRequest.ts';
+import { handleTelegramNotificationRequest } from '../telegram/telegramNotificationHandler.ts';
+import { handleTelegramWebhookRequest } from '../telegram/telegramWebhookHandler.ts';
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
 import { handleVerifierStatusRequest } from '../handleVerifierStatusRequest/handleVerifierStatusRequest.ts';
@@ -125,12 +126,16 @@ export default {
       return runExpressHandlerInWorker(request, handleMemoryRecallRequest);
     }
 
+    if (pathname === '/api/telegram/webhook' && method === 'POST') {
+      return runExpressHandlerInWorker(request, handleTelegramWebhookRequest);
+    }
+
     if (pathname === '/api/notifications/telegram' && method === 'DELETE') {
       return runExpressHandlerInWorker(request, handleTelegramNotificationRequest, { action: 'disconnect' });
     }
 
     const telegramActionMatch = pathname.match(/^\/api\/notifications\/telegram\/([^/]+)$/);
-    if (telegramActionMatch && (method === 'GET' || method === 'POST')) {
+    if (telegramActionMatch && (method === 'GET' || method === 'POST' || method === 'DELETE')) {
       return runExpressHandlerInWorker(request, handleTelegramNotificationRequest, {
         action: decodeURIComponent(telegramActionMatch[1]),
       });

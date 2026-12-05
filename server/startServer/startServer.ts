@@ -10,7 +10,8 @@ import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMe
 import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
 import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
-import { handleTelegramNotificationRequest } from '../handleTelegramNotificationRequest/handleTelegramNotificationRequest.ts';
+import { handleTelegramNotificationRequest } from '../telegram/telegramNotificationHandler.ts';
+import { handleTelegramWebhookRequest } from '../telegram/telegramWebhookHandler.ts';
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
 import { handleVerifierStatusRequest } from '../handleVerifierStatusRequest/handleVerifierStatusRequest.ts';
@@ -61,8 +62,10 @@ export async function startServer(): Promise<void> {
   app.post('/api/memory/recall', handleMemoryRecallRequest);
   app.post('/api/memory/store', handleMemoryRecallRequest);
   app.delete('/api/memory', handleMemoryRecallRequest);
+  app.post('/api/telegram/webhook', handleTelegramWebhookRequest);
   app.get('/api/notifications/telegram/:action', handleTelegramNotificationRequest);
   app.post('/api/notifications/telegram/:action', handleTelegramNotificationRequest);
+  app.delete('/api/notifications/telegram/:action', handleTelegramNotificationRequest);
   app.delete('/api/notifications/telegram', handleTelegramNotificationRequest);
   app.post('/api/weather/forecast', handleWeatherForecastRequest);
 

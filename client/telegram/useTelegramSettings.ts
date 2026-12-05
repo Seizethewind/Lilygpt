@@ -8,11 +8,13 @@ import type {
 } from '../notificationTypes/notificationTypes.ts';
 import {
   connectTelegramBot,
+  disableTelegramWebhook,
   disconnectTelegramChannel,
+  enableTelegramWebhook,
   fetchTelegramStatus,
   sendTelegramNotification,
   verifyTelegramPairing,
-} from '../telegramNotificationService/telegramNotificationService.ts';
+} from './telegramService.ts';
 
 const MAX_AUTO_POLLS = 30;
 
@@ -26,25 +28,16 @@ export function useTelegramSettings(params: {
   const [status, setStatus] = useState<TelegramChannelStatus | null>(null);
   const [botTokenInput, setBotTokenInput] = useState('');
   const [cityInput, setCityInput] = useState(params.weatherLocation.city);
-  const [busyAction, setBusyAction] = useState<'connect' | 'pair' | 'test' | 'geo' | null>(null);
+  const [busyAction, setBusyAction] = useState<'connect' | 'pair' | 'test' | 'geo' | 'webhook' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const autoPollCountRef = useRef(0);
 
   const loadStatus = useCallback(async () => {
-    try {
-      setStatus(await fetchTelegramStatus());
-    } catch {
-      // Ignore silent load error when offline
-    }
+    try { setStatus(await fetchTelegramStatus()); } catch { /* ignore offline error */ }
   }, []);
 
-  useEffect(() => {
-    void loadStatus();
-  }, [loadStatus]);
-
-  useEffect(() => {
-    setCityInput(params.weatherLocation.city);
-  }, [params.weatherLocation.city]);
+  useEffect(() => { void loadStatus(); }, [loadStatus]);
+  useEffect(() => { setCityInput(params.weatherLocation.city); }, [params.weatherLocation.city]);
 
   const checkPairing = useCallback(async (silent = false) => {
     if (!silent) setBusyAction('pair');
@@ -58,9 +51,7 @@ export function useTelegramSettings(params: {
         setFeedback({ kind: 'err', text: 'Tap Start in Telegram first, then verify again.' });
       }
     } catch (err) {
-      if (!silent) {
-        setFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Pairing check failed.' });
-      }
+      if (!silent) setFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Pairing check failed.' });
     } finally {
       if (!silent) setBusyAction(null);
     }
@@ -97,13 +88,32 @@ export function useTelegramSettings(params: {
     }
   };
 
+  const handleToggleWebhook = async () => {
+    setBusyAction('webhook');
+    setFeedback(null);
+    try {
+      if (status?.webhookEnabled) {
+        await disableTelegramWebhook();
+        await loadStatus();
+        setFeedback({ kind: 'ok', text: 'Two-Way Telegram bot control paused.' });
+      } else {
+        const res = await enableTelegramWebhook();
+        await loadStatus();
+        setFeedback({ kind: 'ok', text: `Two-Way bot active! Message @${status?.botUsername || 'your bot'} directly (${res.webhookUrl}).` });
+      }
+    } catch (err) {
+      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Webhook update failed.' });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleSendTest = async () => {
     setBusyAction('test');
     setFeedback(null);
     try {
       await sendTelegramNotification({
-        kind: 'Notice',
-        title: 'Test Notification',
+        kind: 'Notice', title: 'Test Notification',
         detail: 'Your Telegram notification channel is active and delivering alerts.',
         bullets: ['Daily Digest & Unread Mail', 'Daily Weather Forecast', 'Chat & Task Alerts'],
       });
@@ -143,9 +153,7 @@ export function useTelegramSettings(params: {
     if (!explicitSave && cleanCity === prevCity) return;
     if (explicitSave && cleanCity === prevCity && params.weatherLocation.latitude !== undefined) return;
     params.onUpdateWeatherLocation({ city: cleanCity });
-    if (explicitSave) {
-      setFeedback({ kind: 'ok', text: cleanCity ? `Weather city saved: ${cleanCity}.` : 'Cleared saved weather city.' });
-    }
+    if (explicitSave) setFeedback({ kind: 'ok', text: cleanCity ? `Weather city saved: ${cleanCity}.` : 'Cleared saved weather city.' });
   };
 
   const clearGpsLocation = () => {
@@ -181,7 +189,7 @@ export function useTelegramSettings(params: {
 
   return {
     status, botTokenInput, setBotTokenInput, cityInput, setCityInput, busyAction, feedback,
-    checkPairing, handleConnectBot, handleSendTest, handleDisconnect, toggleCategory,
-    saveCityInput, clearGpsLocation, handleDetectLocation,
+    checkPairing, handleConnectBot, handleToggleWebhook, handleSendTest, handleDisconnect,
+    toggleCategory, saveCityInput, clearGpsLocation, handleDetectLocation,
   };
 }

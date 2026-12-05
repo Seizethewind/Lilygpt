@@ -27,6 +27,8 @@ export interface TelegramChannelStatus {
   paired: boolean;
   pairedLabel: string;
   hasPendingPair: boolean;
+  webhookEnabled?: boolean;
+  webhookUrl?: string;
   deepLink: string;
 }
 

@@ -3,9 +3,10 @@ import { buildWorkspaceToolProposal } from '../executeWorkspaceAgentTool/execute
 import { listCalendarEvents, listGoogleTasks } from '../googleCalendarTasksService/googleCalendarTasksService.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 import { runMcpSlashCommand } from '../executeMcpSlashCommand/executeMcpSlashCommand.ts';
+import { runTelegramSlashCommand } from '../telegram/telegramSlashCommand.ts';
 import type { WeatherLocationPref } from '../notificationTypes/notificationTypes.ts';
 import { SLASH_COMMAND_CATALOG, parseSlashCommand } from '../parseSlashCommand/parseSlashCommand.ts';
-import { fetchDailyWeatherForecast } from '../telegramNotificationService/telegramNotificationService.ts';
+import { fetchDailyWeatherForecast } from '../telegram/telegramService.ts';
 
 function buildHelpMarkdown(): string {
   const lines = SLASH_COMMAND_CATALOG.map((item) => `- \`${item.template}\` — ${item.summary}`);
@@ -83,14 +84,11 @@ export async function executeSlashCommand(params: {
 
   if (cmd.kind === 'mcp-tools' || cmd.kind === 'mcp-call') {
     const res = await runMcpSlashCommand(cmd);
-    const msg = appendTurn({
-      updateSession: params.updateSession,
-      userText: params.rawText,
-      assistantText: res.assistantText,
-      traceSteps: res.traceSteps,
-      proposals: res.proposals,
-    });
-    return { assistantMessage: msg };
+    return { assistantMessage: appendTurn({ updateSession: params.updateSession, userText: params.rawText, assistantText: res.assistantText, traceSteps: res.traceSteps, proposals: res.proposals }) };
+  }
+  if (cmd.kind === 'telegram-status' || cmd.kind === 'telegram-send') {
+    const res = await runTelegramSlashCommand(cmd);
+    return { assistantMessage: appendTurn({ updateSession: params.updateSession, userText: params.rawText, assistantText: res.assistantText, traceSteps: res.traceSteps, proposals: res.proposals }) };
   }
 
   const token = params.getAccessToken();

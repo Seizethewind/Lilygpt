@@ -16,6 +16,7 @@ export async function runRouterAgentTurn(params: {
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
   memoryContext?: string;
+  userId?: string;
   googleAccessToken?: string;
   signal: AbortSignal;
   onTrace: (event: ServerTraceEvent) => void;
@@ -89,6 +90,7 @@ export async function runRouterAgentTurn(params: {
           toolName,
           args: parsedArgs,
           documents: params.documents,
+          userId: params.userId,
           googleAccessToken: params.googleAccessToken,
           previewCache,
           mcpRegistry,

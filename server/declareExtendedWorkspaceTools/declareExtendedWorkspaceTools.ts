@@ -157,5 +157,24 @@ export function declareExtendedWorkspaceTools(): FunctionDeclaration[] {
         required: ['taskId'],
       },
     },
+    {
+      name: 'telegram_status',
+      description: 'Read-only: checks live Telegram notification bot configuration and pairing status for the signed-in user.',
+      parameters: { type: Type.OBJECT, properties: {} },
+    },
+    {
+      name: 'telegram_send',
+      description: 'Mutating (requires user approval card): prepares a Telegram message or alert to send to the paired Telegram chat.',
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING, description: 'Short notification heading.' },
+          detail: { type: Type.STRING, description: 'Main Telegram message text.' },
+          kind: { type: Type.STRING, description: 'Notice, Complete, or Failed (default Notice).' },
+          bullets: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'Optional short bullet lines (up to 8).' },
+        },
+        required: ['title', 'detail'],
+      },
+    },
   ];
 }

@@ -1,12 +1,8 @@
 import type { GmailCleanupCategory } from '../agentTypes/agentTypes.ts';
 import { type ParsedMcpCommand, parseMcpSlashTokens } from '../executeMcpSlashCommand/executeMcpSlashCommand.ts';
+import { type ParsedTelegramCommand, parseTelegramSlashTokens } from '../telegram/telegramSlashCommand.ts';
 
-export interface SlashCommandEntry {
-  id: string;
-  command: string;
-  template: string;
-  summary: string;
-}
+export interface SlashCommandEntry { id: string; command: string; template: string; summary: string; }
 
 export const SLASH_COMMAND_CATALOG: SlashCommandEntry[] = [
   { id: 'delete-mail', command: '/delete mail', template: '/delete mail: Age:oldest : mail_count:maximum', summary: 'Move oldest 30d+ mail (up to 1000) to Trash via Approval' },
@@ -18,6 +14,8 @@ export const SLASH_COMMAND_CATALOG: SlashCommandEntry[] = [
   { id: 'mail-reply', command: '/mail reply', template: '/mail reply thread: to: subject:"" body:""', summary: 'Reply to a Gmail thread after Approval' },
   { id: 'mcp-tools', command: '/mcp tools', template: '/mcp tools', summary: 'List live tools from configured external MCP servers' },
   { id: 'mcp-call', command: '/mcp call', template: '/mcp call ', summary: 'Run a tool on a configured external MCP server' },
+  { id: 'telegram-status', command: '/telegram status', template: '/telegram status', summary: 'Check live Telegram bot and chat pairing status' },
+  { id: 'telegram-send', command: '/telegram send', template: '/telegram send title:"Update" body:""', summary: 'Prepare a Telegram message for Approve & Run' },
   { id: 'weather', command: '/weather', template: '/weather ', summary: 'Daily weather forecast in °C (uses saved location if blank)' },
   { id: 'agenda', command: '/agenda', template: '/agenda days:7', summary: 'List upcoming Google Calendar events' },
   { id: 'tasks', command: '/tasks', template: '/tasks ', summary: 'List open Google Tasks' },
@@ -26,6 +24,7 @@ export const SLASH_COMMAND_CATALOG: SlashCommandEntry[] = [
 
 export type ParsedSlashCommand =
   | ParsedMcpCommand
+  | ParsedTelegramCommand
   | { kind: 'help' }
   | { kind: 'weather'; city?: string }
   | { kind: 'agenda'; days: number; query?: string }
@@ -127,6 +126,7 @@ export function parseSlashCommand(rawText: string): { ok: true; command: ParsedS
   const head = (tokens[0] ?? '').toLowerCase();
   if (head === '/help') return { ok: true, command: { kind: 'help' } };
   if (head === '/mcp') return parseMcpSlashTokens(tokens.slice(1));
+  if (head === '/telegram' || head === '/tg') return parseTelegramSlashTokens(tokens.slice(1));
   if (head === '/weather') {
     const first = tokens[1];
     const kv = first ? splitKeyVal(first) : null;

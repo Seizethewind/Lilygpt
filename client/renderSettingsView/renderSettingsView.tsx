@@ -18,7 +18,7 @@ import { RenderAccountSettings } from '../renderAccountSettings/renderAccountSet
 import { RenderEngineSettings } from '../renderEngineSettings/renderEngineSettings.tsx';
 import { RenderServerEnvSettings } from '../renderServerEnvSettings/renderServerEnvSettings.tsx';
 import { RenderStandingRulesCard } from '../renderStandingRulesCard/renderStandingRulesCard.tsx';
-import { RenderTelegramSettingsCard } from '../renderTelegramSettingsCard/renderTelegramSettingsCard.tsx';
+import { RenderTelegramSettingsCard } from '../telegram/RenderTelegramSettingsCard.tsx';
 
 const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; iconPath: string }> = [
   { id: 'system', label: 'Auto', iconPath: 'M3 5h18v12H3z M8 21h8M12 17v4' },

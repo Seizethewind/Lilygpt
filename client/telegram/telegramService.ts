@@ -57,7 +57,20 @@ export function verifyTelegramPairing(): Promise<{
   });
 }
 
-export function disconnectTelegramChannel(): Promise<{ ok: boolean; paired?: boolean }> {
+export function enableTelegramWebhook(origin?: string): Promise<{ webhookEnabled: boolean; webhookUrl: string }> {
+  return authorizedJson('/api/notifications/telegram/webhook', {
+    method: 'POST',
+    body: JSON.stringify({ origin: origin ?? (typeof window !== 'undefined' ? window.location.origin : '') }),
+  });
+}
+
+export function disableTelegramWebhook(): Promise<{ webhookEnabled: boolean; webhookUrl: string }> {
+  return authorizedJson('/api/notifications/telegram/webhook', {
+    method: 'DELETE',
+  });
+}
+
+export function disconnectTelegramChannel(): Promise<{ ok: boolean; paired?: boolean; webhookEnabled?: boolean }> {
   return authorizedJson('/api/notifications/telegram/disconnect', {
     method: 'POST',
     body: JSON.stringify({}),

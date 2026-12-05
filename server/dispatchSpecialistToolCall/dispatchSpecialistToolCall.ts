@@ -1,5 +1,6 @@
 import { describeWorkspaceProposal, resolveProposalRuntime } from '../describeWorkspaceProposal/describeWorkspaceProposal.ts';
 import { executeAgentTool } from '../executeAgentTool/executeAgentTool.ts';
+import { executeTelegramStatusTool } from '../telegram/telegramStatusTool.ts';
 import { executeWorkspaceReadTool } from '../executeWorkspaceReadTool/executeWorkspaceReadTool.ts';
 import { fetchWebPageTool } from '../fetchWebPageTool/fetchWebPageTool.ts';
 import { type ActiveMcpRegistry, executeBoundMcpTool } from '../mcpAgentBridge/mcpAgentBridge.ts';
@@ -23,6 +24,7 @@ const PROPOSAL_TOOLS = new Set([
   'calendar_update',
   'tasks_create',
   'tasks_complete',
+  'telegram_send',
 ]);
 const READ_WORKSPACE_TOOLS = new Set([
   'gmail_scan',
@@ -100,6 +102,7 @@ export async function dispatchSpecialistToolCall(params: {
   toolName: string;
   args: Record<string, unknown>;
   documents: ServerAttachedDocument[];
+  userId?: string;
   googleAccessToken?: string;
   previewCache?: Map<string, Record<string, unknown>>;
   mcpRegistry?: ActiveMcpRegistry;
@@ -107,6 +110,8 @@ export async function dispatchSpecialistToolCall(params: {
   onSources?: (sources: ServerGroundingSource[]) => void;
 }): Promise<{ output: Record<string, unknown>; summary: string }> {
   const { toolName, args } = params;
+
+  if (toolName === 'telegram_status') return executeTelegramStatusTool(params.userId);
 
   if (toolName === 'webSearch') {
     const query = String(args.query ?? '').trim();

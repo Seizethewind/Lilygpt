@@ -4,7 +4,7 @@ import type {
   TelegramNotificationPrefs,
   WeatherLocationPref,
 } from '../notificationTypes/notificationTypes.ts';
-import { useTelegramSettings } from '../useTelegramSettings/useTelegramSettings.ts';
+import { useTelegramSettings } from './useTelegramSettings.ts';
 
 const CATEGORY_LABELS: Array<[keyof TelegramCategoryPrefs, string]> = [
   ['routineDigests', 'Daily digests (unread Gmail, Calendar, Tasks, Weather)'],
@@ -29,7 +29,7 @@ export function RenderTelegramSettingsCard(props: {
     <div className="rounded-2xl border border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95 p-4 sm:p-5 space-y-4">
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-[#252A41] pb-3">
         <div className="min-w-0">
-          <span className="block text-sm font-semibold text-slate-900 dark:text-white">Telegram Notifications</span>
+          <span className="block text-sm font-semibold text-slate-900 dark:text-white">Telegram Control & Notifications</span>
           <span className="block text-xs text-slate-500 dark:text-slate-400 truncate">
             {status?.paired
               ? `@${status.botUsername} · Paired as ${status.pairedLabel}`
@@ -80,14 +80,34 @@ export function RenderTelegramSettingsCard(props: {
       )}
 
       {status?.paired && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-emerald-700 dark:text-emerald-300">Connected · {status.pairedLabel}</span>
-          <div className="flex items-center gap-2 shrink-0">
-            <button type="button" disabled={tg.busyAction === 'test'} onClick={tg.handleSendTest} className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#16192A] px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2238] whitespace-nowrap shrink-0">
-              {tg.busyAction === 'test' ? 'Sending…' : 'Send Test'}
-            </button>
-            <button type="button" onClick={tg.handleDisconnect} className="min-h-[36px] px-2 text-xs text-red-600 dark:text-red-400 hover:underline whitespace-nowrap shrink-0">
-              Disconnect
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-emerald-700 dark:text-emerald-300">Connected · {status.pairedLabel}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button type="button" disabled={tg.busyAction === 'test'} onClick={tg.handleSendTest} className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#16192A] px-3 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2238] whitespace-nowrap shrink-0">
+                {tg.busyAction === 'test' ? 'Sending…' : 'Send Test'}
+              </button>
+              <button type="button" onClick={tg.handleDisconnect} className="min-h-[36px] px-2 text-xs text-red-600 dark:text-red-400 hover:underline whitespace-nowrap shrink-0">
+                Disconnect
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#16192A] p-3 text-xs">
+            <div className="min-w-0 space-y-0.5">
+              <span className="block font-semibold text-slate-800 dark:text-slate-100">Two-Way Bot Control</span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {status.webhookEnabled ? `Live · ${status.webhookUrl || '/api/telegram/webhook'}` : 'Chat, search, weather, memory & MCP directly in Telegram'}
+              </span>
+            </div>
+            <button
+              type="button" disabled={tg.busyAction === 'webhook'} onClick={() => { void tg.handleToggleWebhook(); }}
+              className={`min-h-[34px] rounded-lg px-3 text-xs font-medium whitespace-nowrap shrink-0 ${
+                status.webhookEnabled
+                  ? 'border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-indigo-600 text-white hover:bg-indigo-500'
+              }`}
+            >
+              {tg.busyAction === 'webhook' ? 'Saving…' : status.webhookEnabled ? 'Webhook Active' : 'Enable Two-Way Bot'}
             </button>
           </div>
         </div>
@@ -120,21 +140,15 @@ export function RenderTelegramSettingsCard(props: {
             placeholder="Weather city (e.g. Tokyo, London, Manila)"
             className="flex-1 rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#0D0F1A] px-3 py-2 text-xs text-slate-900 dark:text-slate-100"
           />
-          <button type="button" onClick={() => tg.saveCityInput(true)} className="min-h-[38px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#16192A] px-3 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">
-            Save City
-          </button>
+          <button type="button" onClick={() => tg.saveCityInput(true)} className="min-h-[38px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#16192A] px-3 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">Save City</button>
           <button type="button" disabled={tg.busyAction === 'geo'} onClick={tg.handleDetectLocation} className="min-h-[38px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#16192A] px-3 text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">
             {tg.busyAction === 'geo' ? 'Locating…' : 'Detect GPS'}
           </button>
         </div>
         {hasGps && (
           <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="font-mono tabular-nums">
-              GPS active · {props.weatherLocation.latitude?.toFixed(4)}, {props.weatherLocation.longitude?.toFixed(4)}
-            </span>
-            <button type="button" onClick={tg.clearGpsLocation} className="text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap shrink-0">
-              Clear GPS
-            </button>
+            <span className="font-mono tabular-nums">GPS active · {props.weatherLocation.latitude?.toFixed(4)}, {props.weatherLocation.longitude?.toFixed(4)}</span>
+            <button type="button" onClick={tg.clearGpsLocation} className="text-slate-600 dark:text-slate-300 hover:underline whitespace-nowrap shrink-0">Clear GPS</button>
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { evaluateMathExpression } from '../evaluateMathExpression/evaluateMathExpression.ts';
+import { executeTelegramStatusTool } from '../telegram/telegramStatusTool.ts';
 import { fetchWebPageTool } from '../fetchWebPageTool/fetchWebPageTool.ts';
 import { generateGeminiEmbedding } from '../generateGeminiEmbedding/generateGeminiEmbedding.ts';
 import type { HistoryCategory, RecalledMatchRow } from '../historyTypes/historyTypes.ts';
@@ -79,6 +80,12 @@ const PUBLIC_TOOLS: PublicMcpToolDef[] = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false },
   },
+  {
+    name: 'lilygpt_telegram_status',
+    description: 'Check read-only Telegram notification bot and pairing status for the configured owner UID.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true, destructiveHint: false },
+  },
 ];
 
 export function listLilygptMcpTools(): PublicMcpToolDef[] {
@@ -137,6 +144,9 @@ export async function executeLilygptMcpTool(
   }
   if (toolName === 'lilygpt_weather') {
     return fetchCelsiusWeather(args);
+  }
+  if (toolName === 'lilygpt_telegram_status') {
+    return (await executeTelegramStatusTool(ownerUid)).output;
   }
   if (toolName === 'lilygpt_memory_recall' || toolName === 'lilygpt_history_summary') {
     if (!getSupabaseConfig().configured || !ownerUid) {

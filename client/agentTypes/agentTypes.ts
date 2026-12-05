@@ -15,6 +15,7 @@ export type ToolExecutionRuntime =
   | 'drive-action'
   | 'calendar-action'
   | 'tasks-action'
+  | 'telegram-action'
   | 'mcp-action';
 
 export interface RouterStatusInfo {

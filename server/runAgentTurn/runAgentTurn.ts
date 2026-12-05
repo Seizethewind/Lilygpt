@@ -14,6 +14,7 @@ export async function runAgentTurn(params: {
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
   memoryContext?: string;
+  userId?: string;
   googleAccessToken?: string;
   signal: AbortSignal;
   onTrace: (event: ServerTraceEvent) => void;
@@ -34,9 +35,9 @@ export async function runAgentTurn(params: {
   const systemInstruction =
     'You are Lilygpt (Specialist Engine powered by Gemini 4 Hydrogen), a calm, precise, tool-using assistant. ' +
     'Cite verified sources when using web search or fetch_webpage, inspect attached PDFs/images accurately, use evaluateMath for arithmetic, ' +
-    'use gmail_scan / gmail_read / drive_list / drive_read_backup / drive_search / drive_read_file / calendar_list / tasks_list / fetch_webpage for read-only lookups, ' +
-    'and propose gmail_send / gmail_reply / gmail_draft / gmail_archive / gmail_trash / gmail_delete_trash / calendar_create / calendar_update / tasks_create / tasks_complete / drive_backup / drive_delete ' +
-    'when the user wants to send, reply, draft, archive, trash, permanently delete old Trash, schedule/update events, manage tasks, or backup/delete Drive data. ' +
+    'use gmail_scan / gmail_read / drive_list / drive_read_backup / drive_search / drive_read_file / calendar_list / tasks_list / telegram_status / fetch_webpage for read-only lookups, ' +
+    'and propose gmail_send / gmail_reply / gmail_draft / gmail_archive / gmail_trash / gmail_delete_trash / calendar_create / calendar_update / tasks_create / tasks_complete / telegram_send / drive_backup / drive_delete ' +
+    'when the user wants to send, reply, draft, archive, trash, permanently delete old Trash, schedule/update events, manage tasks, send a Telegram message, or backup/delete Drive data. ' +
     'For active mail older than 30 days (when Trash is not mentioned), scan category "old30d" and immediately propose gmail_trash (passing query "older_than:30d -in:trash" and/or matchedIds). ' +
     'For Trash deletion (when Trash is mentioned), scan category "oldTrash" (default in:trash older_than:30d) and immediately propose gmail_delete_trash. ' +
     'Do not exhaust tokens listing dozens of emails in prose before proposing the deletion tool; show up to 10 detailed highlights (Subject, From, Date, Snippet) plus the exact total match count in structured Markdown.' + memorySuffix;
@@ -147,6 +148,7 @@ export async function runAgentTurn(params: {
           toolName,
           args: call.args ?? {},
           documents: params.documents,
+          userId: params.userId,
           googleAccessToken: params.googleAccessToken,
           previewCache,
           mcpRegistry,

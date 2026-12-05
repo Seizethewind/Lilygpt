@@ -14,6 +14,7 @@ export function RenderToolProposalCard(props: {
     props.proposal.targetRuntime === 'drive-action' ||
     props.proposal.targetRuntime === 'calendar-action' ||
     props.proposal.targetRuntime === 'tasks-action' ||
+    props.proposal.targetRuntime === 'telegram-action' ||
     props.proposal.targetRuntime === 'mcp-action';
 
   const statusText =
@@ -39,11 +40,13 @@ export function RenderToolProposalCard(props: {
           ? 'Google Calendar Action'
           : props.proposal.targetRuntime === 'tasks-action'
             ? 'Google Tasks Action'
-            : props.proposal.targetRuntime === 'mcp-action'
-              ? 'External MCP Tool'
-              : props.proposal.targetRuntime === 'node-webcontainer'
-                ? 'Node.js WebContainer'
-                : 'Worker Sandbox';
+            : props.proposal.targetRuntime === 'telegram-action'
+              ? 'Telegram Message'
+              : props.proposal.targetRuntime === 'mcp-action'
+                ? 'External MCP Tool'
+                : props.proposal.targetRuntime === 'node-webcontainer'
+                  ? 'Node.js WebContainer'
+                  : 'Worker Sandbox';
 
   const handleApproveClick = async () => {
     if (isApproving) return;

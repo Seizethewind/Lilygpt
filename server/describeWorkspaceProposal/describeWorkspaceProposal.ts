@@ -4,6 +4,7 @@ export function resolveProposalRuntime(toolName: string): ServerWorkspaceProposa
   if (toolName.startsWith('gmail_')) return 'gmail-action';
   if (toolName.startsWith('calendar_')) return 'calendar-action';
   if (toolName.startsWith('tasks_')) return 'tasks-action';
+  if (toolName === 'telegram_send') return 'telegram-action';
   return 'drive-action';
 }
 
@@ -29,6 +30,7 @@ export function describeWorkspaceProposal(toolName: string, args: Record<string,
   if (toolName === 'calendar_update') return `Update Calendar event "${String(args.summary ?? args.eventId ?? 'Event')}"`;
   if (toolName === 'tasks_create') return `Create Google Task "${String(args.title ?? 'Task')}"`;
   if (toolName === 'tasks_complete') return `Complete Google Task "${String(args.title ?? args.taskId ?? 'Task')}"`;
+  if (toolName === 'telegram_send') return `Send Telegram ${String(args.kind ?? 'Notice')}: "${String(args.title ?? 'Message')}"`;
   if (toolName === 'drive_backup') {
     return args.overwriteFileId
       ? `Overwrite Google Drive backup (${String(args.overwriteFileId)})`
