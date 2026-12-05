@@ -1,106 +1,105 @@
 import type { InboundMcpStatusView } from '../mcpTypes/mcpTypes.ts';
 import { providerPoolState } from '../providerPoolState/providerPoolState.ts';
 
-const MCP_INBOUND_AUTH_KEY = 'mcp-inbound-auth-v1';
-const CACHE_TTL_MS = 60_000;
+const USER_AUTH_PREFIX = 'mcp-inbound-auth-v1:';
+const TOKEN_INDEX_PREFIX = 'mcp-inbound-token-v1:';
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
 
-interface StoredInboundAuth {
-  token: string;
+interface StoredTokenRecord {
   ownerUid: string;
+  tokenHash: string;
+  maskedToken?: string;
   updatedAt: string;
 }
 
-const inboundAuthState: {
-  stored: StoredInboundAuth | null;
-  loadedAt: number;
-} = {
-  stored: null,
-  loadedAt: 0,
-};
+const memoryUserAuth = new Map<string, StoredTokenRecord>();
+const memoryTokenIndex = new Map<string, StoredTokenRecord>();
 
-function maskToken(token: string): string {
-  if (!token) return 'Not set';
-  return token.length > 6 ? `••••${token.slice(-6)}` : '••••';
-}
+const cleanSecret = (raw: string) => raw.replace(INVISIBLE_CHARS_RE, '').trim();
+const maskToken = (token: string) => (!token ? 'Not set' : token.length > 6 ? `••••${token.slice(-6)}` : '••••');
 
-const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
-
-function cleanSecret(raw: string): string {
-  return raw.replace(INVISIBLE_CHARS_RE, '').trim();
-}
-
-function normalizeStored(raw: unknown): StoredInboundAuth | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const rec = raw as Record<string, unknown>;
-  const token = typeof rec.token === 'string' ? cleanSecret(rec.token) : '';
-  if (!token) return null;
-  return {
-    token,
-    ownerUid: typeof rec.ownerUid === 'string' ? rec.ownerUid.trim() : '',
-    updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
-  };
+async function hashSecret(secret: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
   const aBytes = enc.encode(a);
   const bBytes = enc.encode(b);
-  const maxLen = Math.max(aBytes.length, bBytes.length);
   let diff = aBytes.length ^ bBytes.length;
-  for (let i = 0; i < maxLen; i++) {
-    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
-  }
+  for (let i = 0, n = Math.max(aBytes.length, bBytes.length); i < n; i++) diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
   return diff === 0;
 }
 
-export async function syncInboundMcpAuth(force = false): Promise<void> {
+function normalizeRecord(raw: unknown): StoredTokenRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const ownerUid = typeof r.ownerUid === 'string' ? r.ownerUid.trim() : '';
+  const tokenHash = typeof r.tokenHash === 'string' ? r.tokenHash.trim() : '';
+  if (!ownerUid || !tokenHash) return null;
+  return {
+    ownerUid,
+    tokenHash,
+    maskedToken: typeof r.maskedToken === 'string' ? r.maskedToken : '••••',
+    updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : '',
+  };
+}
+
+async function removeKvKey(key: string): Promise<void> {
   const kv = providerPoolState.kv;
   if (!kv) return;
-  if (!force && Date.now() - inboundAuthState.loadedAt < CACHE_TTL_MS) return;
+  if (kv.delete) await kv.delete(key).catch(() => {});
+  else await kv.put(key, JSON.stringify({})).catch(() => {});
+}
+
+export async function syncInboundMcpAuth(uid?: string): Promise<void> {
+  const cleanUid = uid?.trim();
+  const kv = providerPoolState.kv;
+  if (!kv || !cleanUid) return;
   try {
-    const raw = await kv.get(MCP_INBOUND_AUTH_KEY, 'json');
-    inboundAuthState.stored = normalizeStored(raw);
-    inboundAuthState.loadedAt = Date.now();
+    const normalized = normalizeRecord(await kv.get(`${USER_AUTH_PREFIX}${cleanUid}`, 'json'));
+    if (normalized) memoryUserAuth.set(cleanUid, normalized);
+    else memoryUserAuth.delete(cleanUid);
   } catch {
-    // Keep last known auth state if KV is briefly unavailable.
+    // Keep last known cache if KV is briefly unavailable.
   }
 }
 
-function resolveActiveAuth(): { token: string; ownerUid: string | null; source: 'stored' | 'environment' | 'none'; updatedAt: string | null } {
-  const envOwner = process.env.MCP_OWNER_UID?.trim() || null;
-  if (inboundAuthState.stored?.token) {
+export function getInboundMcpStatus(uid?: string): InboundMcpStatusView {
+  const cleanUid = uid?.trim();
+  const stored = cleanUid ? memoryUserAuth.get(cleanUid) : undefined;
+  const persistent = providerPoolState.kv !== null;
+  if (stored?.tokenHash) {
     return {
-      token: inboundAuthState.stored.token,
-      ownerUid: inboundAuthState.stored.ownerUid || envOwner,
+      configured: true,
+      maskedToken: stored.maskedToken ?? '••••',
       source: 'stored',
-      updatedAt: inboundAuthState.stored.updatedAt || null,
+      hasOwnerUid: true,
+      persistent,
+      updatedAt: stored.updatedAt || null,
     };
   }
   const envToken = process.env.MCP_AUTH_TOKEN?.trim() || '';
   if (envToken) {
     return {
-      token: envToken,
-      ownerUid: envOwner,
+      configured: true,
+      maskedToken: maskToken(envToken),
       source: 'environment',
+      hasOwnerUid: Boolean(process.env.MCP_OWNER_UID?.trim()),
+      persistent,
       updatedAt: null,
     };
   }
-  return { token: '', ownerUid: envOwner, source: 'none', updatedAt: null };
+  return { configured: false, maskedToken: 'Not set', source: 'none', hasOwnerUid: Boolean(cleanUid), persistent, updatedAt: null };
 }
 
-export function getInboundMcpStatus(): InboundMcpStatusView {
-  const active = resolveActiveAuth();
-  return {
-    configured: Boolean(active.token),
-    maskedToken: maskToken(active.token),
-    source: active.source,
-    hasOwnerUid: Boolean(active.ownerUid),
-    persistent: providerPoolState.kv !== null,
-    updatedAt: active.updatedAt,
-  };
-}
-
-export async function saveInboundMcpToken(params: { token: string; ownerUid?: string }): Promise<InboundMcpStatusView> {
+export async function saveInboundMcpToken(params: {
+  token: string;
+  ownerUid: string;
+}): Promise<InboundMcpStatusView> {
+  const ownerUid = params.ownerUid.trim();
+  if (!ownerUid) throw new Error('Authenticated user UID is required.');
   const cleanToken = cleanSecret(params.token);
   if (cleanToken.length < 16 || cleanToken.length > 512) {
     throw new Error('MCP_AUTH_TOKEN must be between 16 and 512 characters.');
@@ -108,42 +107,81 @@ export async function saveInboundMcpToken(params: { token: string; ownerUid?: st
   if (/[^\x21-\x7E]/.test(cleanToken)) {
     throw new Error('MCP_AUTH_TOKEN must contain only printable ASCII characters without spaces.');
   }
-  const next: StoredInboundAuth = {
-    token: cleanToken,
-    ownerUid: (params.ownerUid ?? '').trim(),
-    updatedAt: new Date().toISOString(),
-  };
-  inboundAuthState.stored = next;
-  inboundAuthState.loadedAt = Date.now();
-  if (providerPoolState.kv) {
-    await providerPoolState.kv.put(MCP_INBOUND_AUTH_KEY, JSON.stringify(next));
+
+  await syncInboundMcpAuth(ownerUid);
+  const prev = memoryUserAuth.get(ownerUid);
+  const tokenHash = await hashSecret(cleanToken);
+  if (prev?.tokenHash && prev.tokenHash !== tokenHash) {
+    memoryTokenIndex.delete(prev.tokenHash);
+    await removeKvKey(`${TOKEN_INDEX_PREFIX}${prev.tokenHash}`);
   }
-  return getInboundMcpStatus();
+
+  const updatedAt = new Date().toISOString();
+  const userAuth: StoredTokenRecord = { ownerUid, tokenHash, maskedToken: maskToken(cleanToken), updatedAt };
+  const idxEntry: StoredTokenRecord = { ownerUid, tokenHash, updatedAt };
+  memoryUserAuth.set(ownerUid, userAuth);
+  memoryTokenIndex.set(tokenHash, idxEntry);
+
+  if (providerPoolState.kv) {
+    await providerPoolState.kv.put(`${USER_AUTH_PREFIX}${ownerUid}`, JSON.stringify(userAuth));
+    await providerPoolState.kv.put(`${TOKEN_INDEX_PREFIX}${tokenHash}`, JSON.stringify(idxEntry));
+  }
+  return getInboundMcpStatus(ownerUid);
 }
 
-export async function clearInboundMcpToken(): Promise<InboundMcpStatusView> {
-  inboundAuthState.stored = null;
-  inboundAuthState.loadedAt = Date.now();
-  if (providerPoolState.kv) {
-    await providerPoolState.kv.put(MCP_INBOUND_AUTH_KEY, JSON.stringify({}));
+export async function clearInboundMcpToken(ownerUid: string): Promise<InboundMcpStatusView> {
+  const cleanUid = ownerUid.trim();
+  if (!cleanUid) throw new Error('Authenticated user UID is required.');
+  await syncInboundMcpAuth(cleanUid);
+  const prev = memoryUserAuth.get(cleanUid);
+  memoryUserAuth.delete(cleanUid);
+  if (prev?.tokenHash) {
+    memoryTokenIndex.delete(prev.tokenHash);
+    await removeKvKey(`${TOKEN_INDEX_PREFIX}${prev.tokenHash}`);
   }
-  return getInboundMcpStatus();
+  await removeKvKey(`${USER_AUTH_PREFIX}${cleanUid}`);
+  return getInboundMcpStatus(cleanUid);
 }
 
 export async function verifyMcpBearerHeader(
   authHeader: string | undefined
 ): Promise<{ ok: true; ownerUid: string | null } | { ok: false; status: number; message: string }> {
-  await syncInboundMcpAuth();
-  const active = resolveActiveAuth();
-  if (!active.token) {
-    return { ok: false, status: 503, message: 'Lilygpt MCP auth token is not configured in Server Env or Worker secrets.' };
+  const envToken = process.env.MCP_AUTH_TOKEN?.trim() || '';
+  const hasAnyStored = memoryTokenIndex.size > 0 || providerPoolState.kv !== null;
+
+  if (!envToken && !hasAnyStored) {
+    return {
+      ok: false,
+      status: 503,
+      message: 'Lilygpt MCP auth token is not configured in Server Env or Worker secrets.',
+    };
   }
   if (!authHeader || !authHeader.toLowerCase().startsWith('bearer ')) {
     return { ok: false, status: 401, message: 'Unauthorized: Bearer MCP token required.' };
   }
   const provided = cleanSecret(authHeader.slice(7));
-  if (!provided || !constantTimeEqual(provided, active.token)) {
+  if (!provided) {
     return { ok: false, status: 401, message: 'Unauthorized: invalid MCP Bearer token.' };
   }
-  return { ok: true, ownerUid: active.ownerUid };
+
+  const providedHash = await hashSecret(provided);
+  let matched = memoryTokenIndex.get(providedHash) ?? null;
+  if (!matched && providerPoolState.kv) {
+    const raw = await providerPoolState.kv.get(`${TOKEN_INDEX_PREFIX}${providedHash}`, 'json').catch(() => null);
+    matched = normalizeRecord(raw);
+    if (matched) memoryTokenIndex.set(providedHash, matched);
+  }
+
+  if (matched && constantTimeEqual(providedHash, matched.tokenHash)) {
+    return { ok: true, ownerUid: matched.ownerUid };
+  }
+  if (envToken && constantTimeEqual(provided, envToken)) {
+    return { ok: true, ownerUid: process.env.MCP_OWNER_UID?.trim() || null };
+  }
+  return { ok: false, status: 401, message: 'Unauthorized: invalid MCP Bearer token.' };
+}
+
+export function resetInboundMcpTestState(): void {
+  memoryUserAuth.clear();
+  memoryTokenIndex.clear();
 }

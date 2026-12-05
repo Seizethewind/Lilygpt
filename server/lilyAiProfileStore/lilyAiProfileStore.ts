@@ -43,7 +43,8 @@ export async function resetLilyAiProfile(uid: string): Promise<LilyAiProfileOver
   MEMORY_PROFILES.delete(uid);
   const kv = providerPoolState.kv;
   if (kv) {
-    await kv.put(profileKvKey(uid), JSON.stringify({})).catch(() => {});
+    if (kv.delete) await kv.delete(profileKvKey(uid)).catch(() => {});
+    else await kv.put(profileKvKey(uid), JSON.stringify({})).catch(() => {});
   }
   return {};
 }

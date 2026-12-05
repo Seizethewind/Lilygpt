@@ -1,5 +1,9 @@
 import { persistProviderPools } from '../persistProviderPools/persistProviderPools.ts';
-import { PROVIDER_IDS, providerPoolState } from '../providerPoolState/providerPoolState.ts';
+import {
+  getUserPoolRings,
+  getUserStoredPools,
+  PROVIDER_IDS,
+} from '../providerPoolState/providerPoolState.ts';
 import type { ProviderEntry, ProviderEntryInput } from '../providerPoolTypes/providerPoolTypes.ts';
 import { readLegacyEnvEntries } from '../readLegacyEnvEntries/readLegacyEnvEntries.ts';
 import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
@@ -8,13 +12,14 @@ import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
 const MAX_ENTRIES_PER_PROVIDER = 32;
 const MAX_FIELD_LENGTH = 4096;
 
-/** Adds a new entry, or updates the stored entry with the same id. A blank key keeps the old one. */
-export async function saveProviderEntry(input: ProviderEntryInput): Promise<void> {
+/** Adds or updates a stored entry scoped to the signed-in user. */
+export async function saveProviderEntry(input: ProviderEntryInput, uid?: string): Promise<void> {
   if (!PROVIDER_IDS.includes(input.provider)) throw new Error('Unknown provider.');
-  await syncProviderPools(true);
+  await syncProviderPools(uid, true);
 
   const provider = input.provider;
-  const list = providerPoolState.stored[provider];
+  const userPools = getUserStoredPools(uid);
+  const list = userPools[provider];
   const existing = input.id ? list.find((entry) => entry.id === input.id) : undefined;
   if (input.id && !existing) {
     throw new Error('Entry not found. Entries that come from the environment cannot be edited here.');
@@ -55,9 +60,9 @@ export async function saveProviderEntry(input: ProviderEntryInput): Promise<void
     url,
     model,
   };
-  providerPoolState.stored[provider] = existing
+  userPools[provider] = existing
     ? list.map((entry) => (entry.id === existing.id ? next : entry))
     : [...list, next];
-  providerPoolState.rings[provider] = { nextIndex: 0, lastUsedSlot: null };
-  await persistProviderPools();
+  getUserPoolRings(uid)[provider] = { nextIndex: 0, lastUsedSlot: null };
+  await persistProviderPools(uid);
 }

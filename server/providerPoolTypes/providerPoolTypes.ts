@@ -51,4 +51,5 @@ export interface ProviderAttempt {
 export interface KvNamespaceLike {
   get(key: string, type: 'json'): Promise<unknown>;
   put(key: string, value: string): Promise<void>;
+  delete?(key: string): Promise<void>;
 }

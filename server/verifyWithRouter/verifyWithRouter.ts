@@ -13,8 +13,8 @@ export async function verifyWithRouter(
   payload: VerifierCheckRequest
 ): Promise<VerifierCheckResponse> {
   const startedAt = Date.now();
-  const pool = resolveVerifierPool();
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: pool });
+  const pool = resolveVerifierPool(payload.uid);
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: pool, uid: payload.uid });
 
   if (attempts.length === 0) {
     throw new Error(
@@ -107,7 +107,7 @@ function parseVerifierJson(raw: string): {
         throw new Error(lastError);
       }
 
-      manageProviderPools({ mode: 'commit', provider: pool, usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: pool, usedIndex: attempt.index, uid: payload.uid });
       const data = (await response.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };

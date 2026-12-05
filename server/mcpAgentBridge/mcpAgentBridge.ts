@@ -80,8 +80,8 @@ function toRouterSchema(node: unknown): Record<string, unknown> {
   return out;
 }
 
-export async function loadActiveMcpRegistry(): Promise<ActiveMcpRegistry> {
-  const servers = getConfiguredMcpServers();
+export async function loadActiveMcpRegistry(uid?: string): Promise<ActiveMcpRegistry> {
+  const servers = getConfiguredMcpServers(uid);
   const bindings = new Map<string, DiscoveredMcpToolBinding>();
   const serversById = new Map<string, ProviderEntry>();
   const geminiDecls: FunctionDeclaration[] = [];

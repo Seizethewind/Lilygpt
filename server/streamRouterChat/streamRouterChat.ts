@@ -8,6 +8,7 @@ const DEFAULT_ROUTER_MODEL = 'gpt-4o-mini';
 const GEMINI_FALLBACK_MODEL = 'gemini-4-hydrogen';
 
 interface RouterChatParams {
+  uid?: string;
   messages: RouterChatMessage[];
   maxNewTokens: number;
   signal: AbortSignal;
@@ -16,9 +17,27 @@ interface RouterChatParams {
   onSlotCommitted: (slot: number, totalKeys: number, model: string) => void;
 }
 
-/** Tries every router key in round-robin order. Throws once all of them have failed. */
+function consumeSseLines(lines: string[], onDelta: (text: string) => void): void {
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const parsed = JSON.parse(payload) as {
+        choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
+      };
+      const choice = parsed.choices?.[0];
+      const chunk = choice?.delta?.content ?? choice?.message?.content ?? '';
+      if (chunk) onDelta(chunk);
+    } catch {
+      // Ignore partial SSE JSON fragments.
+    }
+  }
+}
+
 async function streamViaRouter(params: RouterChatParams): Promise<void> {
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router', uid: params.uid });
   if (attempts.length === 0) {
     throw new Error('No Router entries configured. Add one in Settings > Server Env.');
   }
@@ -62,7 +81,7 @@ async function streamViaRouter(params: RouterChatParams): Promise<void> {
         throw new Error(lastError);
       }
 
-      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index, uid: params.uid });
       params.onSlotCommitted(attempt.slot, totalKeys, model);
 
       const contentType = response.headers.get('content-type') ?? '';
@@ -79,27 +98,15 @@ async function streamViaRouter(params: RouterChatParams): Promise<void> {
 
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) consumeSseLines(buffer.split('\n'), params.onDelta);
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
-
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          try {
-            const parsed = JSON.parse(payload) as {
-              choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
-            };
-            const choice = parsed.choices?.[0];
-            const chunk = choice?.delta?.content ?? choice?.message?.content ?? '';
-            if (chunk) params.onDelta(chunk);
-          } catch {
-            // Ignore partial SSE JSON fragments.
-          }
-        }
+        consumeSseLines(lines, params.onDelta);
       }
       return;
     } catch (err) {
@@ -130,7 +137,8 @@ async function streamViaGemini(params: RouterChatParams): Promise<void> {
         contents,
         config: { ...(system ? { systemInstruction: system } : {}), abortSignal: params.signal },
       }),
-    params.signal
+    params.signal,
+    params.uid
   );
 
   for await (const chunk of stream) {
@@ -139,10 +147,6 @@ async function streamViaGemini(params: RouterChatParams): Promise<void> {
   }
 }
 
-/**
- * Plain chat. The router answers first (every key is tried); Gemini is the final fallback and is
- * only used when no text has been streamed yet, so a reply is never duplicated or cut in half.
- */
 export async function streamRouterChat(params: RouterChatParams): Promise<void> {
   let emitted = false;
   const tracked: RouterChatParams = {
@@ -153,8 +157,8 @@ export async function streamRouterChat(params: RouterChatParams): Promise<void> 
     },
   };
 
-  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router' }).count > 0;
-  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
+  const hasRouter = manageProviderPools({ mode: 'count', provider: 'router', uid: params.uid }).count > 0;
+  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini', uid: params.uid }).count > 0;
 
   let routerError: Error | null = null;
   if (hasRouter) {

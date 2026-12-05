@@ -1,9 +1,15 @@
-import { PROVIDER_POOLS_KEY, providerPoolState } from '../providerPoolState/providerPoolState.ts';
+import {
+  getUserStoredPools,
+  normalizePoolUid,
+  providerPoolsKvKey,
+  providerPoolState,
+} from '../providerPoolState/providerPoolState.ts';
 
-/** Writes the saved entries to KV. Without a KV binding they stay in memory only. */
-export async function persistProviderPools(): Promise<void> {
+/** Writes the user's saved entries to KV. Without a KV binding they stay in memory only. */
+export async function persistProviderPools(uid?: string): Promise<void> {
   const kv = providerPoolState.kv;
   if (!kv) return;
-  await kv.put(PROVIDER_POOLS_KEY, JSON.stringify(providerPoolState.stored));
-  providerPoolState.loadedAt = Date.now();
+  const pools = getUserStoredPools(uid);
+  await kv.put(providerPoolsKvKey(uid), JSON.stringify(pools));
+  providerPoolState.loadedAtByUser.set(normalizePoolUid(uid), Date.now());
 }

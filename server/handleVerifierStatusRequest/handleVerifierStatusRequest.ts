@@ -1,9 +1,13 @@
 import type { Request, Response } from 'express';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
+import { resolveOptionalFirebaseUid } from '../resolveOptionalFirebaseUid/resolveOptionalFirebaseUid.ts';
 import type { VerifierBackendStatus } from '../serverTypes/serverTypes.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
-export function handleVerifierStatusRequest(_req: Request, res: Response): void {
-  const { pools } = manageProviderPools({ mode: 'list' });
+export async function handleVerifierStatusRequest(req: Request, res: Response): Promise<void> {
+  const uid = await resolveOptionalFirebaseUid(req);
+  if (uid) await syncProviderPools(uid);
+  const { pools } = manageProviderPools({ mode: 'list', uid });
   const gemini = pools.find((pool) => pool.provider === 'gemini');
   const verifier = pools.find((pool) => pool.provider === 'verifier');
   const router = pools.find((pool) => pool.provider === 'router');

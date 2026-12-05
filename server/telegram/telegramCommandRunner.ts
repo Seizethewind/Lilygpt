@@ -97,11 +97,11 @@ export async function runTelegramBotCommand(params: {
   }
 
   if (head === '/status') {
-    await syncProviderPools(true);
+    await syncProviderPools(params.uid, true);
     const tg = await executeTelegramStatusTool(params.uid);
-    const routers = manageProviderPools({ mode: 'count', provider: 'router' }).count;
-    const geminis = manageProviderPools({ mode: 'count', provider: 'gemini' }).count;
-    const mcps = manageProviderPools({ mode: 'count', provider: 'mcp' }).count;
+    const routers = manageProviderPools({ mode: 'count', provider: 'router', uid: params.uid }).count;
+    const geminis = manageProviderPools({ mode: 'count', provider: 'gemini', uid: params.uid }).count;
+    const mcps = manageProviderPools({ mode: 'count', provider: 'mcp', uid: params.uid }).count;
     const reply = [
       '📡 **Lilygpt System Status**',
       `- **Telegram:** ${tg.summary}`,
@@ -132,8 +132,8 @@ export async function runTelegramBotCommand(params: {
   }
 
   if (head === '/mcp') {
-    await syncProviderPools(true);
-    const servers = getConfiguredMcpServers();
+    await syncProviderPools(params.uid, true);
+    const servers = getConfiguredMcpServers(params.uid);
     if (servers.length === 0) {
       await sendTelegramReplyChunks(params.botToken, params.chatId, 'No external MCP servers configured in Settings > Server Env.');
       return { handled: true };

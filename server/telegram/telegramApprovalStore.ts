@@ -78,7 +78,11 @@ async function consumePending(id: string, chatId: string): Promise<PendingTelegr
     try {
       const raw = await kv.get(pendingKey(id), 'json');
       if (raw && typeof raw === 'object') found = raw as PendingTelegramApproval;
-      await kv.put(pendingKey(id), JSON.stringify({})).catch(() => {});
+      if (kv.delete) {
+        await kv.delete(pendingKey(id)).catch(() => {});
+      } else {
+        await kv.put(pendingKey(id), JSON.stringify({})).catch(() => {});
+      }
     } catch {
       // Fallback to memory map.
     }
@@ -124,8 +128,8 @@ export async function handleTelegramCallbackQuery(params: {
 
   await answerTelegramCallback(params.botToken, params.callbackQueryId, 'Running MCP tool...');
   try {
-    await syncProviderPools(true);
-    const server = getConfiguredMcpServers().find((s) => s.id === pending.serverId);
+    await syncProviderPools(pending.uid, true);
+    const server = getConfiguredMcpServers(pending.uid).find((s) => s.id === pending.serverId);
     if (!server) throw new Error(`External MCP server "${pending.serverLabel}" is no longer configured.`);
     const res = await callMcpServerTool(server, pending.toolName, pending.arguments);
     const header = res.isError ? '⚠️ **Executed with Error**' : '✅ **Approved & Executed**';

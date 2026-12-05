@@ -57,14 +57,7 @@ export async function streamAgentReply(params: {
   const decoder = new TextDecoder();
   let buffer = '';
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const frames = buffer.split('\n\n');
-    buffer = frames.pop() ?? '';
-
+  const processFrames = (frames: string[]) => {
     for (const frame of frames) {
       const lines = frame.split('\n');
       let eventName = 'message';
@@ -93,5 +86,19 @@ export async function streamAgentReply(params: {
         throw new Error(parsed.error);
       }
     }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      buffer += decoder.decode();
+      if (buffer.trim()) processFrames(buffer.split('\n\n'));
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() ?? '';
+    processFrames(frames);
   }
 }

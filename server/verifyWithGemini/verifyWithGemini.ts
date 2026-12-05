@@ -38,24 +38,27 @@ export async function verifyWithGemini(
     'If the local draft hallucinated, miscalculated, or fabricated facts not present in tools/documents, set hallucinationDetected=true, list actionable issues so the local model can retry and fix them, provide a 1-sentence reusable lesson for memory, and provide an accurate correctedContent.',
   ].join('\n\n');
 
-  const response = await executeWithGeminiKeyRing((ai) =>
-    ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: auditPrompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            hallucinationDetected: { type: Type.BOOLEAN },
-            issues: { type: Type.ARRAY, items: { type: Type.STRING } },
-            correctedContent: { type: Type.STRING },
-            lesson: { type: Type.STRING },
+  const response = await executeWithGeminiKeyRing(
+    (ai) =>
+      ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: auditPrompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              hallucinationDetected: { type: Type.BOOLEAN },
+              issues: { type: Type.ARRAY, items: { type: Type.STRING } },
+              correctedContent: { type: Type.STRING },
+              lesson: { type: Type.STRING },
+            },
+            required: ['hallucinationDetected', 'issues', 'correctedContent', 'lesson'],
           },
-          required: ['hallucinationDetected', 'issues', 'correctedContent', 'lesson'],
         },
-      },
-    })
+      }),
+    undefined,
+    payload.uid
   );
 
   const parsed = JSON.parse((response.text ?? '{}').trim()) as {

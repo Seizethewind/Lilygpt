@@ -5,7 +5,8 @@ type ExpressRouteHandler = (req: ExpressRequest, res: ExpressResponse) => void |
 export async function runExpressHandlerInWorker(
   request: Request,
   handler: ExpressRouteHandler,
-  params: Record<string, string> = {}
+  params: Record<string, string> = {},
+  onBackgroundTask?: (promise: Promise<unknown>) => void
 ): Promise<Response> {
   let body: unknown;
   if (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH') {
@@ -37,11 +38,16 @@ export async function runExpressHandlerInWorker(
   };
   request.signal.addEventListener('abort', fireClose, { once: true });
 
+  const parsedUrl = new URL(request.url);
+  const queryObj = Object.fromEntries(parsedUrl.searchParams.entries());
   const reqMock = {
     method: request.method,
+    path: parsedUrl.pathname,
+    query: queryObj,
     headers: headersObj,
     body,
     params,
+    waitUntil: onBackgroundTask,
   } as unknown as ExpressRequest;
 
   let statusCode = 200;

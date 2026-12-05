@@ -53,6 +53,7 @@ export interface ServerWorkspaceProposal {
 }
 
 export interface VerifierCheckRequest {
+  uid?: string;
   prompt: string;
   localDraft: string;
   toolTrace: Array<{ label: string; detail: string; status: string; rawOutput?: string }>;
@@ -75,6 +76,7 @@ export interface VerifierCheckResponse {
 }
 
 export interface VerifierComposeRequest {
+  uid?: string;
   prompt: string;
   finalDraft: string;
   toolTrace?: Array<{ label: string; detail: string; status: string; rawOutput?: string }>;

@@ -10,6 +10,7 @@ import type {
   ServerChatMessage,
   SpecialistProviderMode,
 } from '../serverTypes/serverTypes.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 type RunnerId = 'router' | 'gemini';
 
@@ -17,13 +18,13 @@ type RunnerId = 'router' | 'gemini';
  * Auto mode: the router runs first (it tries every key itself) and Gemini is the final fallback.
  * An explicit router or gemini choice stays strict.
  */
-function planProviders(preferred: SpecialistProviderMode): RunnerId[] {
+function planProviders(preferred: SpecialistProviderMode, uid: string): RunnerId[] {
   if (preferred === 'router') return ['router'];
   if (preferred === 'gemini') return ['gemini'];
 
   const plan: RunnerId[] = [];
-  if (manageProviderPools({ mode: 'count', provider: 'router' }).count > 0) plan.push('router');
-  if (manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0) plan.push('gemini');
+  if (manageProviderPools({ mode: 'count', provider: 'router', uid }).count > 0) plan.push('router');
+  if (manageProviderPools({ mode: 'count', provider: 'gemini', uid }).count > 0) plan.push('gemini');
   // Nothing configured: run the router so the error tells the user to add a Router entry.
   return plan.length > 0 ? plan : ['router'];
 }
@@ -55,12 +56,13 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
     return;
   }
 
+  await syncProviderPools(user.uid);
   const documents = Array.isArray(body.documents) ? body.documents : [];
   const webSearchEnabled = body.webSearchEnabled !== false;
   const responseFormat: AgentResponseFormat = body.responseFormat === 'json' ? 'json' : 'text';
   const preferredProvider = body.preferredProvider ?? 'auto';
   const memoryContext = typeof body.memoryContext === 'string' ? body.memoryContext : undefined;
-  const plan = planProviders(preferredProvider);
+  const plan = planProviders(preferredProvider, user.uid);
   const lilyAiOverrides = await loadLilyAiProfile(user.uid);
 
   const authHeader = req.headers.authorization;

@@ -17,6 +17,7 @@ import {
   saveTelegramChatRoute,
   saveTelegramPairCode,
 } from './telegramStore.ts';
+import { handleTelegramTasksRequest } from './telegramTaskHandler.ts';
 
 const PAIRING_TTL_MS = 10 * 60 * 1000;
 
@@ -46,6 +47,8 @@ export async function handleTelegramNotificationRequest(req: Request, res: Respo
   const method = req.method.toUpperCase();
 
   try {
+    if (action === 'tasks') return await handleTelegramTasksRequest(user.uid, req, res);
+
     if (method === 'GET' && action === 'status') {
       const creds = await resolveEffectiveTelegramCredentials(user.uid);
       let botUsername = creds.botUsername;

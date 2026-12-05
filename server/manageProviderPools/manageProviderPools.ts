@@ -1,4 +1,9 @@
-import { PROVIDER_IDS, providerPoolState } from '../providerPoolState/providerPoolState.ts';
+import {
+  getUserPoolRings,
+  getUserStoredPools,
+  PROVIDER_IDS,
+  providerPoolState,
+} from '../providerPoolState/providerPoolState.ts';
 import type {
   KvNamespaceLike,
   ProviderAttempt,
@@ -16,8 +21,8 @@ interface ProviderPoolsResult {
   count: number;
 }
 
-function effectiveEntries(provider: ProviderId): ProviderEntry[] {
-  return [...readLegacyEnvEntries(provider), ...providerPoolState.stored[provider]];
+function effectiveEntries(provider: ProviderId, uid?: string): ProviderEntry[] {
+  return [...readLegacyEnvEntries(provider), ...getUserStoredPools(uid)[provider]];
 }
 
 function maskKey(key: string): string {
@@ -40,9 +45,9 @@ function toView(entry: ProviderEntry): ProviderEntryView {
   };
 }
 
-function buildPoolView(provider: ProviderId): ProviderPoolView {
-  const entries = effectiveEntries(provider);
-  const ring = providerPoolState.rings[provider];
+function buildPoolView(provider: ProviderId, uid?: string): ProviderPoolView {
+  const entries = effectiveEntries(provider, uid);
+  const ring = getUserPoolRings(uid)[provider];
   const count = entries.length;
   return {
     provider,
@@ -52,18 +57,13 @@ function buildPoolView(provider: ProviderId): ProviderPoolView {
   };
 }
 
-/**
- * Synchronous operations over the provider pools (reads come from the in-memory copy that
- * syncProviderPools keeps fresh). `acquire` returns every entry in round-robin order, starting
- * after the last one used, so callers can fail over; `commit` records the entry that worked.
- */
 export function manageProviderPools(
   op:
     | { mode: 'configure'; kv: KvNamespaceLike | null }
-    | { mode: 'list' }
-    | { mode: 'count'; provider: ProviderId }
-    | { mode: 'acquire'; provider: ProviderId }
-    | { mode: 'commit'; provider: ProviderId; usedIndex: number }
+    | { mode: 'list'; uid?: string }
+    | { mode: 'count'; provider: ProviderId; uid?: string }
+    | { mode: 'acquire'; provider: ProviderId; uid?: string }
+    | { mode: 'commit'; provider: ProviderId; usedIndex: number; uid?: string }
 ): ProviderPoolsResult {
   if (op.mode === 'configure') {
     providerPoolState.kv = op.kv;
@@ -72,16 +72,21 @@ export function manageProviderPools(
 
   const persistent = providerPoolState.kv !== null;
   if (op.mode === 'list') {
-    return { pools: PROVIDER_IDS.map((id) => buildPoolView(id)), persistent, attempts: [], count: 0 };
+    return {
+      pools: PROVIDER_IDS.map((id) => buildPoolView(id, op.uid)),
+      persistent,
+      attempts: [],
+      count: 0,
+    };
   }
 
-  const entries = effectiveEntries(op.provider);
+  const entries = effectiveEntries(op.provider, op.uid);
   const count = entries.length;
   if (op.mode === 'count' || count === 0) {
     return { pools: [], persistent, attempts: [], count };
   }
 
-  const ring = providerPoolState.rings[op.provider];
+  const ring = getUserPoolRings(op.uid)[op.provider];
   if (op.mode === 'commit') {
     const committed = wrapIndex(op.usedIndex, count);
     ring.nextIndex = (committed + 1) % count;

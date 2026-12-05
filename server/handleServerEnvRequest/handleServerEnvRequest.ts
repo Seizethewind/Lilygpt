@@ -17,15 +17,25 @@ function readText(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+function readAuthTokenHeader(req: Request): string | undefined {
+  if (typeof req.headers.authorization === 'string' && req.headers.authorization.trim()) {
+    return req.headers.authorization;
+  }
+  const alt = req.headers['x-firebase-id-token'];
+  const raw = Array.isArray(alt) ? alt[0] : alt;
+  return typeof raw === 'string' && raw.trim() ? `Bearer ${raw.trim()}` : undefined;
+}
+
 /**
- * Server Env API (Firebase sign-in required):
- *   GET    /api/env                        list every provider's entries (keys masked)
- *   POST   /api/env                        add or update one entry
- *   DELETE /api/env/:provider/:id          remove one saved entry
+ * Server Env API (Firebase sign-in required, strictly scoped per uid):
+ *   GET    /api/env                        list the signed-in user's entries + env defaults (keys masked)
+ *   POST   /api/env                        add or update one entry for the signed-in user
+ *   DELETE /api/env/:provider/:id          remove one saved entry for the signed-in user
  */
 export async function handleServerEnvRequest(req: Request, res: Response): Promise<void> {
+  let user: { uid: string; email: string | null };
   try {
-    await verifyFirebaseIdToken(req.headers.authorization);
+    user = await verifyFirebaseIdToken(readAuthTokenHeader(req));
   } catch (err) {
     res.status(401).json({
       error: err instanceof Error ? err.message : 'Unauthorized request.',
@@ -35,7 +45,7 @@ export async function handleServerEnvRequest(req: Request, res: Response): Promi
 
   try {
     if (req.method === 'GET') {
-      await syncProviderPools(true);
+      await syncProviderPools(user.uid, true);
     } else if (req.method === 'POST') {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const input: ProviderEntryInput = {
@@ -46,15 +56,15 @@ export async function handleServerEnvRequest(req: Request, res: Response): Promi
         url: readText(body.url),
         model: readText(body.model),
       };
-      await saveProviderEntry(input);
+      await saveProviderEntry(input, user.uid);
     } else if (req.method === 'DELETE') {
-      await deleteProviderEntry(readProvider(req.params.provider), String(req.params.id ?? ''));
+      await deleteProviderEntry(readProvider(req.params.provider), String(req.params.id ?? ''), user.uid);
     } else {
       res.status(405).json({ error: 'Method not allowed.' });
       return;
     }
 
-    const { pools, persistent } = manageProviderPools({ mode: 'list' });
+    const { pools, persistent } = manageProviderPools({ mode: 'list', uid: user.uid });
     res.json({ pools, persistent });
   } catch (err) {
     res.status(400).json({

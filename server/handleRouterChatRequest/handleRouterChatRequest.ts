@@ -4,6 +4,7 @@ import { loadLilyAiProfile } from '../lilyAiProfileStore/lilyAiProfileStore.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import type { RouterChatMessage, RouterChatRequest } from '../serverTypes/serverTypes.ts';
 import { streamRouterChat } from '../streamRouterChat/streamRouterChat.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 export async function handleRouterChatRequest(req: Request, res: Response): Promise<void> {
   const user = await requireFirebaseUser(req, res);
@@ -26,6 +27,8 @@ export async function handleRouterChatRequest(req: Request, res: Response): Prom
     res.status(400).json({ error: 'Messages array contained no valid entries.' });
     return;
   }
+
+  await syncProviderPools(user.uid);
 
   const maxNewTokens =
     typeof body.maxNewTokens === 'number' && body.maxNewTokens > 0
@@ -58,6 +61,7 @@ export async function handleRouterChatRequest(req: Request, res: Response): Prom
 
   try {
     await streamRouterChat({
+      uid: user.uid,
       messages,
       maxNewTokens,
       signal: abortController.signal,

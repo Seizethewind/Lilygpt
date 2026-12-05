@@ -8,7 +8,7 @@ export function parseModelOutput(rawText: string): {
   const thinking = thinkMatches.map((m) => m[1].trim()).filter(Boolean).join('\n\n');
   working = working.replace(/<think>[\s\S]*?<\/think>/gi, '');
 
-  const unclosedThinkIdx = working.indexOf('<think>');
+  const unclosedThinkIdx = working.search(/<think>/i);
   let partialThinking = '';
   if (unclosedThinkIdx >= 0) {
     partialThinking = working.slice(unclosedThinkIdx + 7).trim();

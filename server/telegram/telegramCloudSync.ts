@@ -11,7 +11,7 @@ export async function recallTelegramMemoryContext(uid: string, query: string): P
   if (!getSupabaseConfig().configured || !query.trim()) return '';
   try {
     const cleanQuery = sanitizeLogText(query, 320);
-    const embedding = await generateGeminiEmbedding(cleanQuery);
+    const embedding = await generateGeminiEmbedding(cleanQuery, uid);
     const rows = await supabaseRpc<RecalledMatchRow[]>('match_lily_memories_and_research', {
       p_user_id: uid,
       p_query: cleanQuery,
@@ -102,7 +102,7 @@ export async function syncTelegramTurnToCloud(params: {
     if (params.sources.length > 0 && params.assistantText.trim()) {
       const query = sanitizeLogText(params.userText, 320);
       const summary = sanitizeLogText(params.assistantText, 1200);
-      const embedding = await generateGeminiEmbedding(`${query}\n${summary}`);
+      const embedding = await generateGeminiEmbedding(`${query}\n${summary}`, params.uid);
       await supabaseRest({
         pathAndQuery: 'research_entries?on_conflict=id',
         method: 'POST',

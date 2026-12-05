@@ -48,6 +48,7 @@ export async function startServer(): Promise<void> {
   app.delete('/api/env/:provider/:id', handleServerEnvRequest);
   app.get('/api/lilyai/profile', handleLilyAiProfileRequest);
   app.post('/api/lilyai/profile', handleLilyAiProfileRequest);
+  app.put('/api/lilyai/profile', handleLilyAiProfileRequest);
   app.delete('/api/lilyai/profile', handleLilyAiProfileRequest);
   app.get('/api/verifier/status', handleVerifierStatusRequest);
   app.post('/api/verifier/check', handleVerifierCheckRequest);
@@ -83,7 +84,7 @@ export async function startServer(): Promise<void> {
     });
   } else {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);

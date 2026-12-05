@@ -40,8 +40,12 @@ function syncWorkerEnvBindings(env: WorkerEnv): void {
   }
 }
 
+interface WorkerContext {
+  waitUntil?: (promise: Promise<unknown>) => void;
+}
+
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv, ctx?: WorkerContext): Promise<Response> {
     syncWorkerEnvBindings(env);
     manageProviderPools({ mode: 'configure', kv: (env.LILY_ENV as KvNamespaceLike | undefined) ?? null });
     const { pathname } = new URL(request.url);
@@ -70,7 +74,7 @@ export default {
       return runExpressHandlerInWorker(request, handleServerEnvRequest);
     }
 
-    if (pathname === '/api/lilyai/profile' && (method === 'GET' || method === 'POST' || method === 'DELETE')) {
+    if (pathname === '/api/lilyai/profile' && (method === 'GET' || method === 'POST' || method === 'PUT' || method === 'DELETE')) {
       return runExpressHandlerInWorker(request, handleLilyAiProfileRequest);
     }
 
@@ -132,7 +136,8 @@ export default {
     }
 
     if (pathname === '/api/telegram/webhook' && method === 'POST') {
-      return runExpressHandlerInWorker(request, handleTelegramWebhookRequest);
+      const waitUntil = ctx?.waitUntil ? (p: Promise<unknown>) => ctx.waitUntil!(p) : undefined;
+      return runExpressHandlerInWorker(request, handleTelegramWebhookRequest, {}, waitUntil);
     }
 
     if (pathname === '/api/notifications/telegram' && method === 'DELETE') {

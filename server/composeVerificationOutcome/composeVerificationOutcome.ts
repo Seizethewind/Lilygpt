@@ -45,8 +45,8 @@ function buildComposePrompt(req: VerifierComposeRequest): string {
 
 async function composeViaRouter(req: VerifierComposeRequest): Promise<VerifierComposeResponse> {
   const startedAt = Date.now();
-  const pool = resolveVerifierPool();
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: pool });
+  const pool = resolveVerifierPool(req.uid);
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: pool, uid: req.uid });
   if (attempts.length === 0) throw new Error('Router not configured');
 
   for (const attempt of attempts) {
@@ -62,7 +62,7 @@ async function composeViaRouter(req: VerifierComposeRequest): Promise<VerifierCo
         }),
       });
       if (!res.ok) continue;
-      manageProviderPools({ mode: 'commit', provider: pool, usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: pool, usedIndex: attempt.index, uid: req.uid });
       const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
       const text = data.choices?.[0]?.message?.content?.trim();
       if (text) {
@@ -84,9 +84,9 @@ export async function composeVerificationOutcome(
   req: VerifierComposeRequest
 ): Promise<VerifierComposeResponse> {
   const startedAt = Date.now();
-  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
+  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini', uid: req.uid }).count > 0;
   const hasRouter =
-    manageProviderPools({ mode: 'count', provider: resolveVerifierPool() }).count > 0;
+    manageProviderPools({ mode: 'count', provider: resolveVerifierPool(req.uid), uid: req.uid }).count > 0;
 
   // Router first; Gemini only as the final fallback. Explicit choices stay strict.
   const tryRouter = req.preferredProvider !== 'gemini' && hasRouter;
@@ -102,11 +102,14 @@ export async function composeVerificationOutcome(
 
   if (tryGemini) {
     try {
-      const response = await executeWithGeminiKeyRing((ai) =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: buildComposePrompt(req),
-        })
+      const response = await executeWithGeminiKeyRing(
+        (ai) =>
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: buildComposePrompt(req),
+          }),
+        undefined,
+        req.uid
       );
       const text = (response.text ?? '').trim();
       if (text) {

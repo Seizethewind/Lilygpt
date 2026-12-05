@@ -1,4 +1,5 @@
 import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
+import type { TelegramTaskItem } from '../historyTypes/historyTypes.ts';
 import type {
   NotificationKind,
   TelegramChannelStatus,
@@ -98,4 +99,25 @@ export function fetchDailyWeatherForecast(location: WeatherLocationPref): Promis
       longitude: location.longitude,
     }),
   });
+}
+
+export async function fetchTelegramTasks(): Promise<TelegramTaskItem[]> {
+  const res = await authorizedJson<{ tasks?: TelegramTaskItem[] }>('/api/notifications/telegram/tasks', { method: 'GET' });
+  return Array.isArray(res.tasks) ? res.tasks : [];
+}
+
+export async function deleteTelegramTask(id: string): Promise<TelegramTaskItem[]> {
+  const res = await authorizedJson<{ tasks?: TelegramTaskItem[] }>(
+    `/api/notifications/telegram/tasks?id=${encodeURIComponent(id)}`,
+    { method: 'DELETE', body: JSON.stringify({ id }) }
+  );
+  return Array.isArray(res.tasks) ? res.tasks : [];
+}
+
+export async function clearFinishedTelegramTasks(): Promise<TelegramTaskItem[]> {
+  const res = await authorizedJson<{ tasks?: TelegramTaskItem[] }>('/api/notifications/telegram/tasks', {
+    method: 'POST',
+    body: JSON.stringify({ clearFinished: true }),
+  });
+  return Array.isArray(res.tasks) ? res.tasks : [];
 }

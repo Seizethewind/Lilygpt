@@ -59,14 +59,14 @@ Every directory is organized by its functional responsibility, and every code fi
 - `server/deleteProviderEntry/deleteProviderEntry.ts`: `deleteProviderEntry()` — Removes an entry from a provider pool and syncs KV.
 - `server/resolveVerifierPool/resolveVerifierPool.ts`: `resolveVerifierPool()` — Resolves whether verifier calls use the `verifier` pool or fall back to `router`.
 - `server/verifyFirebaseIdToken/verifyFirebaseIdToken.ts`: `verifyFirebaseIdToken()` — Verifies Firebase Auth user ID tokens server-side via Identity Toolkit using Web Crypto SHA-256 and bundled config (Node + Cloudflare Worker compatible).
-- `server/requireFirebaseUser/requireFirebaseUser.ts`: `requireFirebaseUser()` — Validates `x-firebase-id-token` before Server Env operations.
-- `server/handleServerEnvRequest/handleServerEnvRequest.ts`: `handleServerEnvRequest()` — Authenticated `GET/POST/DELETE /api/env` handler for managing provider pool entries.
+- `server/requireFirebaseUser/requireFirebaseUser.ts` & `server/resolveOptionalFirebaseUid/resolveOptionalFirebaseUid.ts`: Validate Firebase `x-firebase-id-token` (required for mutations, optional for user-scoped status reads).
+- `server/handleServerEnvRequest/handleServerEnvRequest.ts`: Authenticated `GET/POST/DELETE /api/env` handler for managing per-user provider pool entries.
 - `server/buildRouterEndpoint/buildRouterEndpoint.ts`: `buildRouterEndpoint()` — Normalizes OpenAI-compatible router `/v1/chat/completions` endpoint URLs.
-- `server/handleRouterStatusRequest/handleRouterStatusRequest.ts`: `handleRouterStatusRequest()` — Reports safe Router pool slot status without exposing keys.
+- `server/handleRouterStatusRequest/handleRouterStatusRequest.ts`: `handleRouterStatusRequest()` — Reports safe user-scoped Router pool slot status without exposing keys.
 - `server/streamRouterChat/streamRouterChat.ts`: `streamRouterChat()` — Streams OpenAI-compatible Router chat with round-robin failover and Gemini fallback.
 - `server/handleRouterChatRequest/handleRouterChatRequest.ts`: `handleRouterChatRequest()` — Validates `POST /api/router/chat` payloads and streams SSE tokens.
-- `server/runExpressHandlerInWorker/runExpressHandlerInWorker.ts`: `runExpressHandlerInWorker()` — Adapts Express JSON and SSE route handlers to Web-standard `Request`/`Response` streams for Cloudflare Workers.
-- `server/cloudflareWorker/cloudflareWorker.ts`: Cloudflare Worker `fetch()` entrypoint binding `LILY_ENV` KV, syncing secrets, serving `/mcp` and `/api/*` routes (including `/api/telegram/webhook`, history/memory, and MCP), and delegating static/SPA routes to `env.ASSETS`.
+- `server/runExpressHandlerInWorker/runExpressHandlerInWorker.ts`: `runExpressHandlerInWorker()` — Adapts Express JSON and SSE route handlers (including `query`, `path`, and Cloudflare `waitUntil` background task hooks) to Web-standard `Request`/`Response` streams for Cloudflare Workers.
+- `server/cloudflareWorker/cloudflareWorker.ts`: Cloudflare Worker `fetch()` entrypoint binding `LILY_ENV` KV and `ctx.waitUntil`, syncing secrets, serving `/mcp` and `/api/*` routes (including async `/api/telegram/webhook`, `PUT /api/lilyai/profile`, history/memory, and MCP), and delegating static/SPA routes to `env.ASSETS`.
 - `server/startServer/startServer.ts`: `startServer()` — Express server mounting `/mcp`, `/api/mcp/*`, `/api/env`, `/api/telegram/webhook`, `/api/notifications/telegram/*`, chat, router, verifier, history, and memory routes, plus Vite middleware on `0.0.0.0:3000`.
 - `server/historyTypes/historyTypes.ts`: Shared TypeScript interfaces for Supabase sessions, task runs, research entries, URL history, and semantic memories.
 - `server/supabaseClient/supabaseClient.ts`: `getSupabaseConfig()`, `supabaseRest()`, and `supabaseRpc()` — Cloudflare-compatible HTTPS PostgREST and RPC client using server-side credentials.
@@ -78,10 +78,20 @@ Every directory is organized by its functional responsibility, and every code fi
 - `server/handleHistorySyncRequest/handleHistorySyncRequest.ts`: `handleHistorySyncRequest()` — Authenticated `GET/POST/PATCH/DELETE` handler for `/api/history/sync` and `/api/history/sessions`.
 - `server/handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts`: `handleHistoryRecordsRequest()` — Authenticated `/api/history` handler recording task runs, research briefs, and deduplicated URLs.
 - `server/handleMemoryRecallRequest/handleMemoryRecallRequest.ts`: `handleMemoryRecallRequest()` — Authenticated `/api/memory/recall`, `/api/memory/store`, and `DELETE /api/memory` hybrid vector + keyword handler.
-- `server/telegram/` (`telegramStore.ts`, `telegramFormatting.ts`, `telegramApiClient.ts`, `telegramMedia.ts`, `telegramStatusTool.ts`, `telegramCloudSync.ts`, `telegramApprovalStore.ts`, `telegramCommandRunner.ts`, `telegramAiBridge.ts`, `telegramNotificationHandler.ts`, `telegramWebhookHandler.ts`): Unified two-way Telegram control directory — KV/memory pairing + reverse `chatId -> uid` routes, HTML chunking, Bot API/webhook client, 4 MB-guarded photo download & `.json` `sendDocument` export, read-only status tool, Supabase History/Memory cloud sync, inline Approve & Run MCP callbacks, bot slash commands (`/help`, `/status`, `/weather`, `/memory`, `/mcp`, `/clear`, `/json` photo captions), AI vision/router/Gemini turn bridge, and authenticated REST + secret-verified `/api/telegram/webhook` ingress.
+- `server/telegram/` (`telegramStore.ts`, `telegramTaskStore.ts`, `telegramTaskRunner.ts`, `telegramTaskHandler.ts`, `telegramFormatting.ts`, `telegramApiClient.ts`, `telegramMedia.ts`, `telegramStatusTool.ts`, `telegramCloudSync.ts`, `telegramApprovalStore.ts`, `telegramCommandRunner.ts`, `telegramAiBridge.ts`, `telegramNotificationHandler.ts`, `telegramWebhookHandler.ts`): Unified two-way Telegram control directory — KV/memory pairing + reverse `chatId -> uid` routes, `update_id` deduplication & sequential per-chat async task queue with typing heartbeats + serialized KV stage updates + terminal race protection, HTML chunking, Bot API/webhook client, 4 MB-guarded photo download & `.json` `sendDocument` export, read-only status tool, Supabase History/Memory cloud sync, inline Approve & Run MCP callbacks, bot slash commands (`/help`, `/status`, `/weather`, `/memory`, `/mcp`, `/clear`, `/json` photo captions), AI vision/router/Gemini turn bridge, and instant-ack `/api/telegram/webhook` + `/api/notifications/telegram/tasks` REST endpoints.
 - `server/lilyAiProfileStore/lilyAiProfileStore.ts` & `server/handleLilyAiProfileRequest/handleLilyAiProfileRequest.ts`: KV-backed (`LILY_ENV`) + in-memory per-user `LilyAiProfileOverrides` persistence and Firebase-authenticated `GET / POST / PUT / DELETE /api/lilyai/profile` handler.
 - `server/handleWeatherForecastRequest/handleWeatherForecastRequest.ts`: Authenticated `POST /api/weather/forecast` Open-Meteo geocoding and daily weather summary handler.
 - `supabase/schema.sql`, `wrangler.jsonc`, & `public/_headers`: Idempotent Postgres + `pgvector` schema/RPC setup and Cloudflare Workers with Static Assets configuration.
+
+## Automated Test Suite (`/tests`, `npm test`)
+
+- `tests/testDoubles.ts`: Reusable in-memory `KvNamespaceLike`, Express mock `req`/`res`, and mocked `fetch` helpers.
+- `tests/lilyAi.test.ts`: Unit tests for all `LilyAi` persona, role, response, guardrail, channel, routing, self-check, sanitizer, and prompt-builder functions.
+- `tests/securityAndFetch.test.ts`: Unit tests for URL/IPv4/IPv6/CGNAT validation, manual redirect SSRF guards in `fetchWebPageTool`, `/workspace` path confinement, minimum-age checks, and URL/log sanitization.
+- `tests/parsersAndRouting.test.ts`: Unit tests for math evaluators, `imageJsonHelpers`, `parseModelOutput`, `parseSlashCommand`, document/memory search, and `shouldRouteToSpecialist`.
+- `tests/perUserIsolation.test.ts`: Unit tests for per-user Server Env pools, SHA-256 hashed inbound MCP auth isolation, SSE EOF buffer flushing, and malformed tool-call JSON recovery.
+- `tests/telegramQueueAndRace.test.ts`: Unit tests for Telegram update dedupe, sequential per-chat task queuing, serialized KV task writes, stage-update race safety, and route deletion.
+- `tests/apiRoutes.test.ts`: Mocked Express and Cloudflare Worker integration tests across `/api/env`, `/api/router/status`, `/api/verifier/status`, `/api/mcp/*`, `/mcp`, `/api/lilyai/profile`, `/api/telegram/webhook`, and `/api/agent/chat`.
 
 ## Client Modules (`/client`)
 
@@ -180,9 +190,11 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/prepareTurnMemoryContext/prepareTurnMemoryContext.ts`: `prepareTurnMemoryContext()` — Retrieves matching lessons and prior research before each chat turn.
 - `client/captureTurnHistory/captureTurnHistory.ts`: `captureTurnHistory()` — Non-blocking post-turn recorder capturing chat messages, task runs, research briefs, and URL citations.
 - `client/useSupabaseSync/useSupabaseSync.ts`: `useSupabaseSync()` — Auto-syncs local browser sessions and episodic lessons on sign-in and keeps cloud sync status updated.
-- `client/renderHistoryRows/renderHistoryRows.tsx`: `RenderHistoryRows` — Single-elevation row renderers for Chats, Research, and URLs, delegating task runs.
+- `client/useHistoryCategoryData/useHistoryCategoryData.ts`: `useHistoryCategoryData()` — Loads History categories and auto-polls live Telegram background tasks while queued or running.
+- `client/renderHistoryRows/renderHistoryRows.tsx`: `RenderHistoryRows` — Single-elevation row renderers for Chats, Research, and URLs, delegating task runs and Telegram background tasks.
 - `client/renderHistoryTaskRows/renderHistoryTaskRows.tsx`: `RenderHistoryTaskRows` — Row renderer with expandable details and follow-up actions for Successful, Errors, and Verified tasks.
-- `client/renderHistoryView/renderHistoryView.tsx`: `RenderHistoryView` — Dedicated History console with category filters, search, skeletons, empty states, and sync actions.
+- `client/renderHistoryTelegramRows/renderHistoryTelegramRows.tsx`: `RenderHistoryTelegramRows` — Row renderer displaying queued, running, completed, and failed Telegram background tasks with Clear Finished and Follow Up actions.
+- `client/renderHistoryView/renderHistoryView.tsx`: `RenderHistoryView` — Dedicated History console with category filters (including Telegram Tasks), search, skeletons, empty states, and sync actions.
 - `client/renderGoogleSignInButton/renderGoogleSignInButton.tsx`: `RenderGoogleSignInButton` — Official Material SVG "Sign in with Google" button.
 - `client/renderAuthGate/renderAuthGate.tsx`: `RenderAuthGate` — Mandatory Gmail + Drive sign-up (`username`, `gmail`, `gender`) and sign-in gate enforcing Google-based 13+ age verification with progress-only persistence.
 - `client/getFirebaseIdToken/getFirebaseIdToken.ts`: `getFirebaseIdToken()` — Retrieves the current Firebase user's ID token for authenticated server API requests.

@@ -1,4 +1,5 @@
 import type { RouterStatusInfo } from '../agentTypes/agentTypes.ts';
+import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
 
 const EMPTY_STATUS: RouterStatusInfo = {
   configured: false,
@@ -11,7 +12,9 @@ const EMPTY_STATUS: RouterStatusInfo = {
 
 export async function fetchRouterStatus(): Promise<RouterStatusInfo> {
   try {
-    const response = await fetch('/api/router/status');
+    const response = await fetch('/api/router/status', {
+      headers: await buildFirebaseAuthHeaders(),
+    });
     if (!response.ok) return EMPTY_STATUS;
     return (await response.json()) as RouterStatusInfo;
   } catch {

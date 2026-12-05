@@ -11,6 +11,7 @@ import { fetchHistoryCategoryCounts, queryHistoryCategory } from '../querySupaba
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { extractKeywords, sanitizeLogText } from '../sanitizeWorkspaceLog/sanitizeWorkspaceLog.ts';
 import { getSupabaseConfig, supabaseRest, supabaseRpc } from '../supabaseClient/supabaseClient.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 import { upsertSessionsBatch } from '../syncSessionsToSupabase/syncSessionsToSupabase.ts';
 
 interface RecordTurnBody {
@@ -58,7 +59,7 @@ async function persistTurnRecord(userId: string, body: RecordTurnBody): Promise<
     tasks.push((async () => {
       await sessionTask;
       const memText = [promptSummary, lesson ?? errorDetail ?? ''].filter(Boolean).join('\n');
-      const embeddingPromise = lesson || errorDetail ? generateGeminiEmbedding(memText) : Promise.resolve(null);
+      const embeddingPromise = lesson || errorDetail ? generateGeminiEmbedding(memText, userId) : Promise.resolve(null);
       const [embedding] = await Promise.all([
         embeddingPromise,
         supabaseRest({
@@ -105,7 +106,7 @@ async function persistTurnRecord(userId: string, body: RecordTurnBody): Promise<
     const researchSources = Array.isArray(body.research.sources) ? body.research.sources.slice(0, 20) : [];
 
     tasks.push((async () => {
-      const [embedding] = await Promise.all([generateGeminiEmbedding(`${query}\n${summary}`), sessionTask]);
+      const [embedding] = await Promise.all([generateGeminiEmbedding(`${query}\n${summary}`, userId), sessionTask]);
       await supabaseRest({
         pathAndQuery: 'research_entries?on_conflict=id',
         method: 'POST',
@@ -166,6 +167,7 @@ export async function handleHistoryRecordsRequest(req: Request, res: Response): 
     }
 
     if (req.method === 'POST') {
+      await syncProviderPools(user.uid);
       await persistTurnRecord(user.uid, (req.body ?? {}) as RecordTurnBody);
       res.json({ configured: true, ok: true });
       return;

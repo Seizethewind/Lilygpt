@@ -5,6 +5,7 @@ import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.
 import { extractKeywords, sanitizeLogText } from '../sanitizeWorkspaceLog/sanitizeWorkspaceLog.ts';
 import { getSupabaseConfig, supabaseRest } from '../supabaseClient/supabaseClient.ts';
 import { fetchUserCloudSessions, upsertSessionsBatch } from '../syncSessionsToSupabase/syncSessionsToSupabase.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 async function syncEpisodicBatch(userId: string, examples: IncomingSyncEpisodic[]): Promise<number> {
   const valid = examples.filter((e) => e && typeof e.id === 'string' && typeof e.prompt === 'string').slice(0, 60);
@@ -16,7 +17,7 @@ async function syncEpisodicBatch(userId: string, examples: IncomingSyncEpisodic[
       const lesson = ex.lesson ? sanitizeLogText(ex.lesson, 360) : null;
       const content = sanitizeLogText(ex.verifiedAnswer, 500);
       const embedText = [prompt, lesson ?? '', content].filter(Boolean).join('\n');
-      const embedding = await generateGeminiEmbedding(embedText);
+      const embedding = await generateGeminiEmbedding(embedText, userId);
       const memoryType = ex.wasCorrection ? 'error_avoidance' : 'verified_lesson';
 
       return {
@@ -93,6 +94,7 @@ export async function handleHistorySyncRequest(req: Request, res: Response): Pro
     }
 
     if (method === 'POST') {
+      await syncProviderPools(user.uid);
       const body = (req.body ?? {}) as {
         sessions?: IncomingSyncSession[];
         episodicExamples?: IncomingSyncEpisodic[];

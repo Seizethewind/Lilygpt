@@ -6,6 +6,7 @@ import type { HistoryCategory, RecalledMatchRow } from '../historyTypes/historyT
 import { fetchHistoryCategoryCounts, queryHistoryCategory } from '../querySupabaseHistory/querySupabaseHistory.ts';
 import { sanitizeLogText } from '../sanitizeWorkspaceLog/sanitizeWorkspaceLog.ts';
 import { getSupabaseConfig, supabaseRpc } from '../supabaseClient/supabaseClient.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 interface PublicMcpToolDef {
   name: string;
@@ -140,7 +141,8 @@ export async function executeLilygptMcpTool(
     return evaluateMathExpression(String(args.expression ?? ''));
   }
   if (toolName === 'lilygpt_fetch_webpage') {
-    return (await fetchWebPageTool(String(args.url ?? ''))).output;
+    await syncProviderPools(ownerUid ?? undefined);
+    return (await fetchWebPageTool(String(args.url ?? ''), ownerUid ?? undefined)).output;
   }
   if (toolName === 'lilygpt_weather') {
     return fetchCelsiusWeather(args);
@@ -156,9 +158,10 @@ export async function executeLilygptMcpTool(
       };
     }
     if (toolName === 'lilygpt_memory_recall') {
+      await syncProviderPools(ownerUid);
       const query = sanitizeLogText(String(args.query ?? ''), 400);
       const limit = Math.min(10, Math.max(1, Number(args.limit ?? 5) || 5));
-      const embedding = query ? await generateGeminiEmbedding(query) : null;
+      const embedding = query ? await generateGeminiEmbedding(query, ownerUid) : null;
       const items = await supabaseRpc<RecalledMatchRow[]>('match_lily_memories_and_research', {
         p_user_id: ownerUid,
         p_query: query,

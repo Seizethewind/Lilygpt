@@ -31,13 +31,7 @@ export async function streamRouterReply(params: {
   let currentEvent = 'message';
   let accumulated = '';
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() ?? '';
-
+  const processLines = (lines: string[]) => {
     for (const rawLine of lines) {
       const line = rawLine.trimEnd();
       if (!line) {
@@ -52,12 +46,7 @@ export async function streamRouterReply(params: {
       const jsonText = line.slice(5).trim();
       if (!jsonText) continue;
 
-      const data = JSON.parse(jsonText) as {
-        text?: string;
-        detail?: string;
-        error?: string;
-      };
-
+      const data = JSON.parse(jsonText) as { text?: string; detail?: string; error?: string };
       if (currentEvent === 'status' && data.detail) {
         params.onStatus?.(data.detail);
       } else if (currentEvent === 'delta' && typeof data.text === 'string') {
@@ -67,6 +56,19 @@ export async function streamRouterReply(params: {
         throw new Error(data.error || 'Router streaming error.');
       }
     }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      buffer += decoder.decode();
+      if (buffer.trim()) processLines(buffer.split('\n'));
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    processLines(lines);
   }
 
   return accumulated;

@@ -25,9 +25,9 @@ export async function handleMcpProxyRequest(req: Request, res: Response): Promis
 
   try {
     if (action === 'inbound') {
-      await syncInboundMcpAuth(true);
+      await syncInboundMcpAuth(user.uid);
       if (method === 'GET') {
-        res.json({ status: getInboundMcpStatus() });
+        res.json({ status: getInboundMcpStatus(user.uid) });
         return;
       }
       if (method === 'POST') {
@@ -39,15 +39,15 @@ export async function handleMcpProxyRequest(req: Request, res: Response): Promis
         return;
       }
       if (method === 'DELETE') {
-        res.json({ status: await clearInboundMcpToken() });
+        res.json({ status: await clearInboundMcpToken(user.uid) });
         return;
       }
       res.status(405).json({ error: 'Method not allowed.' });
       return;
     }
 
-    await syncProviderPools(true);
-    const servers = getConfiguredMcpServers();
+    await syncProviderPools(user.uid, true);
+    const servers = getConfiguredMcpServers(user.uid);
 
     if (action === 'tools' && method === 'POST') {
       const body = (req.body ?? {}) as { serverId?: string };

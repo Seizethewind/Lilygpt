@@ -121,7 +121,9 @@ export async function clearTelegramChatRoute(chatId: string): Promise<void> {
   if (!chatId) return;
   MEMORY_ROUTES.delete(chatId);
   const kv = providerPoolState.kv;
-  if (kv) await kv.put(routeKey(chatId), JSON.stringify({})).catch(() => {});
+  if (!kv) return;
+  if (kv.delete) await kv.delete(routeKey(chatId)).catch(() => {});
+  else await kv.put(routeKey(chatId), JSON.stringify({})).catch(() => {});
 }
 
 export async function saveTelegramPairCode(code: string, data: TelegramPairCodeIndex): Promise<void> {

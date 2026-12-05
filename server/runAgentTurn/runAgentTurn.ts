@@ -30,7 +30,7 @@ export async function runAgentTurn(params: {
   onProposal: (proposal: ServerWorkspaceProposal) => void;
 }): Promise<void> {
   const contents: Content[] = buildGeminiContents(params.messages, params.documents);
-  const mcpRegistry = await loadActiveMcpRegistry();
+  const mcpRegistry = await loadActiveMcpRegistry(params.userId);
   const functionDeclarations = [...declareAgentTools(), ...mcpRegistry.geminiDecls];
   const tools = params.webSearchEnabled ? [{ googleSearch: {} }, { functionDeclarations }] : [{ functionDeclarations }];
   const allSources = new Map<string, ServerGroundingSource>();
@@ -82,7 +82,8 @@ export async function runAgentTurn(params: {
             abortSignal: params.signal,
           },
         }),
-      params.signal
+      params.signal,
+      params.userId
     );
 
     const collectedParts: Part[] = [];

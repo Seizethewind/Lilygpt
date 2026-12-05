@@ -4,6 +4,7 @@ import { manageProviderPools } from '../manageProviderPools/manageProviderPools.
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { resolveVerifierPool } from '../resolveVerifierPool/resolveVerifierPool.ts';
 import type { VerifierCheckRequest } from '../serverTypes/serverTypes.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 import { verifyWithGemini } from '../verifyWithGemini/verifyWithGemini.ts';
 import { verifyWithRouter } from '../verifyWithRouter/verifyWithRouter.ts';
 
@@ -23,8 +24,10 @@ export async function handleVerifierCheckRequest(
     return;
   }
 
+  await syncProviderPools(user.uid);
   const lilyAiOverrides = await loadLilyAiProfile(user.uid);
   const payload: VerifierCheckRequest = {
+    uid: user.uid,
     prompt,
     localDraft,
     toolTrace: Array.isArray(body.toolTrace) ? body.toolTrace : [],
@@ -35,9 +38,9 @@ export async function handleVerifierCheckRequest(
     lilyAiOverrides,
   };
 
-  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;
+  const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini', uid: user.uid }).count > 0;
   const hasRouter =
-    manageProviderPools({ mode: 'count', provider: resolveVerifierPool() }).count > 0;
+    manageProviderPools({ mode: 'count', provider: resolveVerifierPool(user.uid), uid: user.uid }).count > 0;
 
   try {
     // Explicit choices stay strict.

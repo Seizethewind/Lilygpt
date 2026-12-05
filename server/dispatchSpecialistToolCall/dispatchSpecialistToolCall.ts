@@ -115,7 +115,7 @@ export async function dispatchSpecialistToolCall(params: {
 
   if (toolName === 'webSearch') {
     const query = String(args.query ?? '').trim();
-    const res = await searchWebWithGemini(query);
+    const res = await searchWebWithGemini(query, params.userId);
     if (res.sources.length > 0 && params.onSources) params.onSources(res.sources);
     return {
       output: { query, summary: res.summary, sources: res.sources },
@@ -124,7 +124,7 @@ export async function dispatchSpecialistToolCall(params: {
   }
 
   if (toolName === 'fetch_webpage') {
-    const res = await fetchWebPageTool(String(args.url ?? ''));
+    const res = await fetchWebPageTool(String(args.url ?? ''), params.userId);
     if (res.source && params.onSources) params.onSources([res.source]);
     return { output: res.output, summary: res.summary };
   }

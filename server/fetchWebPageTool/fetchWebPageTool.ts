@@ -1,20 +1,9 @@
 import { callMcpServerTool, getConfiguredMcpServers, listMcpServerTools } from '../mcpClient/mcpClient.ts';
+import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
 
 const PUBLIC_FETCH_UA = 'LilygptBot/1.0 (+https://lilygpt.currenchanalt.workers.dev)';
-
-function isBlockedHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return true;
-  if (host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')) return true;
-  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!ipv4) return false;
-  const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-  if (a === 10 || a === 127 || a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  return false;
-}
+const MAX_REDIRECT_HOPS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 function decodeHtmlEntities(text: string): string {
   return text
@@ -40,8 +29,8 @@ function extractReadableText(htmlOrText: string, contentType: string): { title: 
   return { title, text };
 }
 
-async function tryMcpExtractFallback(targetUrl: string, hostname: string) {
-  for (const server of getConfiguredMcpServers()) {
+async function tryMcpExtractFallback(targetUrl: string, hostname: string, uid?: string) {
+  for (const server of getConfiguredMcpServers(uid)) {
     try {
       const tools = await listMcpServerTools(server);
       const useTool = tools.find((t) => t.name === 'use_tool' && !t.requiresApproval);
@@ -64,47 +53,58 @@ async function tryMcpExtractFallback(targetUrl: string, hostname: string) {
   return null;
 }
 
-export async function fetchWebPageTool(rawUrl: string): Promise<{
-  output: Record<string, unknown>;
-  summary: string;
-  source?: { title: string; url: string };
-}> {
-  let parsed: URL;
-  try { parsed = new URL(rawUrl.trim()); } catch { throw new Error('Please provide a valid http:// or https:// URL.'); }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('Only http:// and https:// web links can be read.');
-  if (isBlockedHostname(parsed.hostname)) throw new Error('Private, loopback, and local network addresses are blocked.');
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  try {
-    const res = await fetch(parsed.toString(), {
+async function fetchWithSafeRedirects(initialUrl: URL, signal: AbortSignal): Promise<{ res: Response; finalUrl: URL }> {
+  let current = initialUrl;
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+    const res = await fetch(current.toString(), {
       method: 'GET',
-      redirect: 'follow',
-      signal: controller.signal,
+      redirect: 'manual',
+      signal,
       headers: {
         'User-Agent': PUBLIC_FETCH_UA,
         Accept: 'text/html,text/plain,application/json,text/markdown;q=0.9,*/*;q=0.5',
       },
     });
+    if (!REDIRECT_STATUSES.has(res.status)) {
+      const resolved = res.url ? validateRouterUrl(res.url, 'Resolved webpage URL') : current;
+      return { res, finalUrl: resolved };
+    }
+    await res.body?.cancel().catch(() => {});
+    const location = res.headers.get('location');
+    if (!location) throw new Error(`Webpage returned HTTP ${res.status} without a redirect location.`);
+    if (hop === MAX_REDIRECT_HOPS) throw new Error('Too many redirects while fetching webpage.');
+    current = validateRouterUrl(new URL(location, current).toString(), 'Redirect target URL');
+  }
+  throw new Error('Too many redirects while fetching webpage.');
+}
+
+export async function fetchWebPageTool(rawUrl: string, uid?: string): Promise<{
+  output: Record<string, unknown>;
+  summary: string;
+  source?: { title: string; url: string };
+}> {
+  const initialParsed = validateRouterUrl(rawUrl, 'Webpage URL');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const { res, finalUrl } = await fetchWithSafeRedirects(initialParsed, controller.signal);
     if (!res.ok) {
       if (res.status === 403 || res.status === 429) {
-        const mcpFallback = await tryMcpExtractFallback(parsed.toString(), parsed.hostname);
+        const mcpFallback = await tryMcpExtractFallback(finalUrl.toString(), finalUrl.hostname, uid);
         if (mcpFallback) return mcpFallback;
       }
       throw new Error(`Webpage returned HTTP ${res.status}.`);
     }
-    const finalParsed = new URL(res.url || parsed.toString());
-    if (isBlockedHostname(finalParsed.hostname)) throw new Error('Redirect target resolves to a blocked private host.');
 
     const contentType = res.headers.get('content-type') ?? 'text/plain';
     const rawText = (await res.text()).slice(0, 220000);
     const { title, text } = extractReadableText(rawText, contentType);
     const excerpt = text.slice(0, 14000);
-    const finalTitle = title || finalParsed.hostname;
+    const finalTitle = title || finalUrl.hostname;
     return {
-      output: { url: parsed.toString(), finalUrl: finalParsed.toString(), title: finalTitle, contentType, truncated: text.length > excerpt.length, excerpt },
+      output: { url: initialParsed.toString(), finalUrl: finalUrl.toString(), title: finalTitle, contentType, truncated: text.length > excerpt.length, excerpt },
       summary: `Read webpage "${finalTitle}" (${excerpt.length} chars)`,
-      source: { title: finalTitle, url: finalParsed.toString() },
+      source: { title: finalTitle, url: finalUrl.toString() },
     };
   } finally {
     clearTimeout(timeout);

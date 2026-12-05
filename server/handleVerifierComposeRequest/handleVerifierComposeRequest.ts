@@ -3,6 +3,7 @@ import { composeVerificationOutcome } from '../composeVerificationOutcome/compos
 import { loadLilyAiProfile } from '../lilyAiProfileStore/lilyAiProfileStore.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import type { VerifierComposeRequest } from '../serverTypes/serverTypes.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 export async function handleVerifierComposeRequest(req: Request, res: Response): Promise<void> {
   const user = await requireFirebaseUser(req, res);
@@ -17,8 +18,10 @@ export async function handleVerifierComposeRequest(req: Request, res: Response):
     return;
   }
 
+  await syncProviderPools(user.uid);
   const lilyAiOverrides = await loadLilyAiProfile(user.uid);
   const payload: VerifierComposeRequest = {
+    uid: user.uid,
     prompt,
     finalDraft,
     toolTrace: Array.isArray(body.toolTrace) ? body.toolTrace : [],

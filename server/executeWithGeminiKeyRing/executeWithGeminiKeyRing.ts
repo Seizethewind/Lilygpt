@@ -9,9 +9,10 @@ function isRetryableGeminiError(err: unknown): boolean {
 
 export async function executeWithGeminiKeyRing<T>(
   operation: (ai: GoogleGenAI) => Promise<T>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  uid?: string
 ): Promise<T> {
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'gemini' });
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'gemini', uid });
   if (attempts.length === 0) {
     throw new Error(
       'No Gemini entries configured. Add one in Settings > Server Env to run LilyAi.'
@@ -24,7 +25,7 @@ export async function executeWithGeminiKeyRing<T>(
     const attempt = attempts[i];
     try {
       const result = await operation(createGeminiClient(attempt.entry.apiKey));
-      manageProviderPools({ mode: 'commit', provider: 'gemini', usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: 'gemini', usedIndex: attempt.index, uid });
       return result;
     } catch (err) {
       if (signal?.aborted) throw err;

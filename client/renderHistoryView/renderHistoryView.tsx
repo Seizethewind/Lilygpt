@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatTimestamp } from '../formatTimestamp/formatTimestamp.ts';
-import { deleteHistoryItem, fetchHistoryCategory } from '../historyApiService/historyApiService.ts';
 import type { HistoryCategory, SupabaseSyncStatus } from '../historyTypes/historyTypes.ts';
 import { RenderHistoryRows } from '../renderHistoryRows/renderHistoryRows.tsx';
+import { useHistoryCategoryData } from '../useHistoryCategoryData/useHistoryCategoryData.ts';
 
 const CATEGORIES: Array<{ id: HistoryCategory; label: string }> = [
   { id: 'chats', label: 'Chats' },
+  { id: 'telegram', label: 'Telegram' },
   { id: 'successful', label: 'Successful' },
   { id: 'errors', label: 'Errors' },
   { id: 'verified', label: 'Verified' },
@@ -15,6 +16,7 @@ const CATEGORIES: Array<{ id: HistoryCategory; label: string }> = [
 
 const EMPTY_DESCRIPTIONS: Record<HistoryCategory, string> = {
   chats: 'Saved conversations sync here automatically across devices once Supabase is connected.',
+  telegram: 'Background tasks triggered from your Telegram bot appear here with live queue and execution status.',
   successful: 'Completed tool executions and task turns appear here with runtime telemetry.',
   errors: 'Failed tool runs and verification errors are captured here so Lilygpt avoids repeating them.',
   verified: 'Turns audited and verified or corrected by the fact-check loop appear here.',
@@ -32,42 +34,21 @@ export function RenderHistoryView(props: {
   const [category, setCategory] = useState<HistoryCategory>('chats');
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [items, setItems] = useState<unknown[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 220);
     return () => clearTimeout(timer);
   }, [query]);
 
-  const loadCategory = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchHistoryCategory(category, debouncedQuery);
-      setItems(res.items ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load history.');
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [category, debouncedQuery]);
-
-  useEffect(() => {
-    loadCategory();
-  }, [loadCategory]);
-
-  const handleDelete = async (cat: HistoryCategory, id: string) => {
-    try {
-      await deleteHistoryItem(cat, id);
-      setItems((prev) => prev.filter((item) => (item as { id?: string }).id !== id));
-      await props.onSyncNow();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed.');
-    }
-  };
+  const {
+    items,
+    loading,
+    error,
+    hasActiveTelegramTask,
+    loadCategory,
+    handleDelete,
+    handleClearFinishedTelegram,
+  } = useHistoryCategoryData(category, debouncedQuery, props.onSyncNow);
 
   const counts = props.syncStatus.counts;
 
@@ -77,20 +58,27 @@ export function RenderHistoryView(props: {
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">History</h1>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            {!props.syncStatus.configured
-              ? 'Supabase unconfigured · Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY on server'
-              : props.syncStatus.syncState === 'syncing'
-                ? 'Syncing workspace history...'
-                : `Cloud synced · ${counts?.memories ?? 0} recall memories${props.syncStatus.lastSyncedAt ? ` · ${formatTimestamp(props.syncStatus.lastSyncedAt)}` : ''}`}
+            {category === 'telegram'
+              ? hasActiveTelegramTask
+                ? 'Telegram background tasks · Live auto-refreshing active tasks'
+                : 'Telegram background tasks · Recent bot queue and execution logs'
+              : !props.syncStatus.configured
+                ? 'Supabase unconfigured · Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY on server'
+                : props.syncStatus.syncState === 'syncing'
+                  ? 'Syncing workspace history...'
+                  : `Cloud synced · ${counts?.memories ?? 0} recall memories${props.syncStatus.lastSyncedAt ? ` · ${formatTimestamp(props.syncStatus.lastSyncedAt)}` : ''}`}
           </p>
         </div>
         <button
           type="button"
           disabled={props.syncStatus.syncState === 'syncing'}
-          onClick={() => { props.onSyncNow().then(() => loadCategory()); }}
+          onClick={() => {
+            if (category === 'telegram') void loadCategory();
+            else void props.onSyncNow().then(() => loadCategory());
+          }}
           className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#252A41] bg-white dark:bg-[#16192A] px-3.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1E2238] disabled:opacity-50 whitespace-nowrap shrink-0"
         >
-          <span>{props.syncStatus.syncState === 'syncing' ? 'Syncing...' : 'Sync Now'}</span>
+          <span>{category === 'telegram' ? 'Refresh' : props.syncStatus.syncState === 'syncing' ? 'Syncing...' : 'Sync Now'}</span>
         </button>
       </header>
 
@@ -98,7 +86,7 @@ export function RenderHistoryView(props: {
         <div role="tablist" aria-label="History categories" className="flex flex-wrap items-center gap-1.5">
           {CATEGORIES.map((tab) => {
             const active = category === tab.id;
-            const count = counts ? counts[tab.id] : undefined;
+            const count = counts && tab.id !== 'telegram' ? counts[tab.id] : undefined;
             return (
               <button
                 key={tab.id}
@@ -180,6 +168,7 @@ export function RenderHistoryView(props: {
           onResumeChat={props.onResumeChat}
           onFollowUpPrompt={props.onFollowUpPrompt}
           onDeleteItem={handleDelete}
+          onClearFinishedTelegram={handleClearFinishedTelegram}
         />
       )}
     </section>

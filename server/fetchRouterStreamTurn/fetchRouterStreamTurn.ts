@@ -38,13 +38,45 @@ function mergeDeltaToolCalls(
   }
 }
 
+export function processRouterSseLines(
+  lines: string[],
+  toolMap: Map<number, RouterToolCall>,
+  onContent: (chunk: string) => void
+): void {
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line.startsWith('data:')) continue;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const parsed = JSON.parse(payload) as RouterChunkPayload;
+      const choice = parsed.choices?.[0];
+      const chunk = choice?.delta?.content ?? choice?.message?.content ?? '';
+      if (chunk) onContent(chunk);
+      mergeDeltaToolCalls(toolMap, choice?.delta?.tool_calls);
+      if (choice?.message?.tool_calls && toolMap.size === 0) {
+        choice.message.tool_calls.forEach((tc, idx) => {
+          toolMap.set(idx, {
+            id: tc.id || `call-${idx}`,
+            type: 'function',
+            function: { name: tc.function?.name ?? '', arguments: tc.function?.arguments ?? '' },
+          });
+        });
+      }
+    } catch {
+      // Ignore partial SSE JSON fragments.
+    }
+  }
+}
+
 export async function fetchRouterStreamTurn(params: {
+  uid?: string;
   messages: Array<Record<string, unknown>>;
   tools: unknown[];
   signal: AbortSignal;
   onDelta: (text: string) => void;
 }): Promise<{ content: string; toolCalls: RouterToolCall[]; model: string }> {
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
+  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router', uid: params.uid });
   if (attempts.length === 0) {
     throw new Error('No Router entries configured. Add one in Settings > Server Env.');
   }
@@ -77,7 +109,7 @@ export async function fetchRouterStreamTurn(params: {
         throw new Error(lastErr);
       }
 
-      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
+      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index, uid: params.uid });
       const contentType = res.headers.get('content-type') ?? '';
       if (contentType.includes('application/json') || !res.body) {
         const json = (await res.json()) as RouterChunkPayload;
@@ -98,41 +130,23 @@ export async function fetchRouterStreamTurn(params: {
       let content = '';
       const toolMap = new Map<number, RouterToolCall>();
 
+      const handleChunk = (chunk: string) => {
+        emitted = true;
+        content += chunk;
+        params.onDelta(chunk);
+      };
+
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          buffer += decoder.decode();
+          if (buffer.trim()) processRouterSseLines(buffer.split('\n'), toolMap, handleChunk);
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
         buffer = lines.pop() ?? '';
-
-        for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line.startsWith('data:')) continue;
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') continue;
-          try {
-            const parsed = JSON.parse(payload) as RouterChunkPayload;
-            const choice = parsed.choices?.[0];
-            const chunk = choice?.delta?.content ?? choice?.message?.content ?? '';
-            if (chunk) {
-              emitted = true;
-              content += chunk;
-              params.onDelta(chunk);
-            }
-            mergeDeltaToolCalls(toolMap, choice?.delta?.tool_calls);
-            if (choice?.message?.tool_calls && toolMap.size === 0) {
-              choice.message.tool_calls.forEach((tc, idx) => {
-                toolMap.set(idx, {
-                  id: tc.id || `call-${idx}`,
-                  type: 'function',
-                  function: { name: tc.function?.name ?? '', arguments: tc.function?.arguments ?? '' },
-                });
-              });
-            }
-          } catch {
-            // Ignore partial SSE JSON fragments.
-          }
-        }
+        processRouterSseLines(lines, toolMap, handleChunk);
       }
 
       const toolCalls = Array.from(toolMap.entries())

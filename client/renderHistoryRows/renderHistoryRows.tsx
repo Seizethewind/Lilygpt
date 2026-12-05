@@ -5,9 +5,11 @@ import type {
   HistoryCategory,
   ResearchEntry,
   TaskRunEntry,
+  TelegramTaskItem,
   UrlHistoryEntry,
 } from '../historyTypes/historyTypes.ts';
 import { RenderHistoryTaskRows } from '../renderHistoryTaskRows/renderHistoryTaskRows.tsx';
+import { RenderHistoryTelegramRows } from '../renderHistoryTelegramRows/renderHistoryTelegramRows.tsx';
 
 export function RenderHistoryRows(props: {
   category: HistoryCategory;
@@ -15,6 +17,7 @@ export function RenderHistoryRows(props: {
   onResumeChat: (sessionId: string) => void;
   onFollowUpPrompt: (text: string) => void;
   onDeleteItem: (category: HistoryCategory, id: string) => void;
+  onClearFinishedTelegram?: () => void;
 }) {
   if (props.category === 'chats') {
     const rows = props.items as CloudSessionSummary[];
@@ -152,6 +155,17 @@ export function RenderHistoryRows(props: {
           </div>
         ))}
       </div>
+    );
+  }
+
+  if (props.category === 'telegram') {
+    return (
+      <RenderHistoryTelegramRows
+        rows={props.items as TelegramTaskItem[]}
+        onFollowUpPrompt={props.onFollowUpPrompt}
+        onDeleteItem={props.onDeleteItem}
+        onClearFinished={props.onClearFinishedTelegram}
+      />
     );
   }
 

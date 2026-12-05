@@ -30,8 +30,8 @@ function parseTavilySearchOutput(rawText: string): { summary: string; sources: S
   return null;
 }
 
-async function tryMcpWebSearch(query: string): Promise<{ summary: string; sources: ServerGroundingSource[] } | null> {
-  const servers = getConfiguredMcpServers();
+async function tryMcpWebSearch(query: string, uid?: string): Promise<{ summary: string; sources: ServerGroundingSource[] } | null> {
+  const servers = getConfiguredMcpServers(uid);
   for (const server of servers) {
     try {
       const tools = await listMcpServerTools(server);
@@ -104,21 +104,27 @@ async function tryPublicSearchFallback(query: string): Promise<{ summary: string
   };
 }
 
-export async function searchWebWithGemini(query: string): Promise<{ summary: string; sources: ServerGroundingSource[] }> {
+export async function searchWebWithGemini(
+  query: string,
+  uid?: string
+): Promise<{ summary: string; sources: ServerGroundingSource[] }> {
   const clean = query.trim();
   if (!clean) return { summary: 'Empty search query.', sources: [] };
 
-  const mcpHit = await tryMcpWebSearch(clean);
+  const mcpHit = await tryMcpWebSearch(clean, uid);
   if (mcpHit) return mcpHit;
 
-  if (manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0) {
+  if (manageProviderPools({ mode: 'count', provider: 'gemini', uid }).count > 0) {
     try {
-      const response = await executeWithGeminiKeyRing((ai) =>
-        ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: `Search the web and summarize verified facts for: ${clean}`,
-          config: { tools: [{ googleSearch: {} }] },
-        })
+      const response = await executeWithGeminiKeyRing(
+        (ai) =>
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: `Search the web and summarize verified facts for: ${clean}`,
+            config: { tools: [{ googleSearch: {} }] },
+          }),
+        undefined,
+        uid
       );
       return { summary: (response.text ?? '').trim() || 'No search summary returned.', sources: extractGroundingSources(response) };
     } catch { /* Fall through to public fallback */ }

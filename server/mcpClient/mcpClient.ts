@@ -173,6 +173,6 @@ export async function callMcpServerTool(
   };
 }
 
-export function getConfiguredMcpServers(): ProviderEntry[] {
-  return manageProviderPools({ mode: 'acquire', provider: 'mcp' }).attempts.map((a) => a.entry);
+export function getConfiguredMcpServers(uid?: string): ProviderEntry[] {
+  return manageProviderPools({ mode: 'acquire', provider: 'mcp', uid }).attempts.map((a) => a.entry);
 }

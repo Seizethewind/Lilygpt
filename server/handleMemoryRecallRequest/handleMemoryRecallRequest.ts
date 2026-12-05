@@ -4,6 +4,7 @@ import type { MemoryKind, RecalledMatchRow } from '../historyTypes/historyTypes.
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { extractKeywords, sanitizeLogText } from '../sanitizeWorkspaceLog/sanitizeWorkspaceLog.ts';
 import { getSupabaseConfig, supabaseRest, supabaseRpc } from '../supabaseClient/supabaseClient.ts';
+import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 export async function handleMemoryRecallRequest(req: Request, res: Response): Promise<void> {
   const user = await requireFirebaseUser(req, res);
@@ -16,6 +17,7 @@ export async function handleMemoryRecallRequest(req: Request, res: Response): Pr
 
   try {
     const method = req.method.toUpperCase();
+    if (method === 'POST') await syncProviderPools(user.uid);
 
     if (method === 'DELETE') {
       await supabaseRest({
@@ -44,7 +46,7 @@ export async function handleMemoryRecallRequest(req: Request, res: Response): Pr
         return;
       }
       const lesson = body.lesson ? sanitizeLogText(body.lesson, 360) : null;
-      const embedding = await generateGeminiEmbedding([prompt, lesson ?? '', content].filter(Boolean).join('\n'));
+      const embedding = await generateGeminiEmbedding([prompt, lesson ?? '', content].filter(Boolean).join('\n'), user.uid);
       await supabaseRest({
         pathAndQuery: 'memories?on_conflict=id',
         method: 'POST',
@@ -70,7 +72,7 @@ export async function handleMemoryRecallRequest(req: Request, res: Response): Pr
       const body = (req.body ?? {}) as { query?: string; limit?: number };
       const query = sanitizeLogText(body.query, 500);
       const limit = Math.min(10, Math.max(1, Number(body.limit ?? 6)));
-      const embedding = query ? await generateGeminiEmbedding(query) : null;
+      const embedding = query ? await generateGeminiEmbedding(query, user.uid) : null;
 
       const rows = await supabaseRpc<RecalledMatchRow[]>('match_lily_memories_and_research', {
         p_user_id: user.uid,

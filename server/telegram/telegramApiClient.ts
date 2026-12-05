@@ -77,16 +77,20 @@ export async function answerTelegramCallback(botToken: string, callbackQueryId: 
   }).catch(() => {});
 }
 
-export async function editTelegramMessage(botToken: string, chatId: string, messageId: number, markdownText: string): Promise<void> {
+export async function editTelegramMessage(botToken: string, chatId: string, messageId: number, markdownText: string): Promise<boolean> {
   const html = markdownToTelegramHtml(markdownText).slice(0, 3950);
   const res = await callTelegramMethod(botToken, 'editMessageText', {
     chat_id: chatId, message_id: messageId, text: html, parse_mode: 'HTML', disable_web_page_preview: true,
   });
-  if (!res.ok) {
-    await callTelegramMethod(botToken, 'editMessageText', {
-      chat_id: chatId, message_id: messageId, text: markdownText.slice(0, 3950), disable_web_page_preview: true,
-    }).catch(() => {});
-  }
+  if (res.ok) return true;
+  const fallback = await callTelegramMethod(botToken, 'editMessageText', {
+    chat_id: chatId, message_id: messageId, text: markdownText.slice(0, 3950), disable_web_page_preview: true,
+  }).catch(() => ({ ok: false }));
+  return Boolean(fallback.ok);
+}
+
+export async function deleteTelegramMessage(botToken: string, chatId: string, messageId: number): Promise<void> {
+  await callTelegramMethod(botToken, 'deleteMessage', { chat_id: chatId, message_id: messageId }).catch(() => {});
 }
 
 export async function findTelegramStartChat(
@@ -158,18 +162,19 @@ export async function sendTelegramBotMessage(
   htmlText: string,
   plainFallback?: string,
   inlineButtons?: TelegramInlineButton[][]
-): Promise<void> {
+): Promise<number | undefined> {
   const extra = inlineButtons?.length ? { reply_markup: { inline_keyboard: inlineButtons } } : {};
-  const res = await callTelegramMethod(botToken, 'sendMessage', {
+  const res = await callTelegramMethod<{ message_id?: number }>(botToken, 'sendMessage', {
     chat_id: chatId, text: htmlText, parse_mode: 'HTML', disable_web_page_preview: true, ...extra,
   });
   if (!res.ok && res.error_code === 400 && plainFallback && /parse|entities/i.test(res.description ?? '')) {
-    const fallbackRes = await callTelegramMethod(botToken, 'sendMessage', {
+    const fallbackRes = await callTelegramMethod<{ message_id?: number }>(botToken, 'sendMessage', {
       chat_id: chatId, text: plainFallback, disable_web_page_preview: true, ...extra,
     });
-    if (fallbackRes.ok) return;
+    if (fallbackRes.ok) return fallbackRes.result?.message_id;
   }
   if (!res.ok) throw new Error(res.description || 'Telegram failed to deliver the message.');
+  return res.result?.message_id;
 }
 
 export async function sendTelegramReplyChunks(

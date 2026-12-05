@@ -1,6 +1,6 @@
 import type { AgentSession, EpisodicExample, GroundingSource } from '../agentTypes/agentTypes.ts';
 
-export type HistoryCategory = 'chats' | 'successful' | 'errors' | 'verified' | 'research' | 'urls';
+export type HistoryCategory = 'chats' | 'successful' | 'errors' | 'verified' | 'research' | 'urls' | 'telegram';
 
 export interface HistoryCounts {
   chats: number;
@@ -10,6 +10,7 @@ export interface HistoryCounts {
   research: number;
   urls: number;
   memories: number;
+  telegram?: number;
 }
 
 export interface CloudSessionSummary {
@@ -115,4 +116,19 @@ export interface TurnRecordPayload {
 export interface SyncWorkspacePayload {
   sessions: AgentSession[];
   episodicExamples: EpisodicExample[];
+}
+
+export interface TelegramTaskItem {
+  id: string;
+  chatId: string;
+  kind: 'chat' | 'image' | 'image_json' | 'command';
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  stageLabel: string;
+  promptSummary: string;
+  routedVia?: 'router' | 'gemini' | 'command';
+  durationMs?: number;
+  errorDetail?: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
 }
