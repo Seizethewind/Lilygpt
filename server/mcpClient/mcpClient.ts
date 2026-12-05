@@ -4,7 +4,7 @@ import type { ProviderEntry } from '../providerPoolTypes/providerPoolTypes.ts';
 import { validateRouterUrl } from '../validateRouterUrl/validateRouterUrl.ts';
 
 const MCP_PROTOCOL_VERSION = '2025-03-26';
-const MCP_TIMEOUT_MS = 12_000;
+const MCP_TIMEOUT_MS = 25_000;
 const MUTATING_NAME_RE = /(?:^|_)(send|post|webhook|update|create|delete|remove|write|dispatch|publish|notify)(?:_|$)/i;
 
 interface JsonRpcEnvelope {

@@ -43,13 +43,18 @@ export function buildRouterMessages(
   messages: ServerChatMessage[],
   documents: ServerAttachedDocument[],
   webSearchEnabled: boolean,
-  memoryContext?: string
+  memoryContext?: string,
+  mcpToolNames: string[] = []
 ): Array<Record<string, unknown>> {
+  const mcpHint = mcpToolNames.length > 0
+    ? `External MCP tools are active (${mcpToolNames.slice(0, 16).join(', ')}). Use mcp__*__web_search (or webSearch) for live web queries; use mcp__*__find_tools and mcp__*__use_tool for hidden read-only tools (web_extract, web_map, memory_search, repo reads); use mcp__*__use_write_tool or mutating mcp__* tools only when changes are requested.`
+    : '';
   const systemText = [
     'You are Lilygpt (Specialist Router Engine), a calm, precise assistant.',
     webSearchEnabled
-      ? 'Web search is enabled. Use the webSearch tool for current facts and cite source URLs.'
-      : 'Use attached documents and Workspace tools accurately.',
+      ? 'Web search is enabled. Use webSearch or an active MCP web_search tool for current facts and cite source URLs.'
+      : 'Use attached documents, active MCP tools, and Workspace tools accurately.',
+    mcpHint,
     'Use gmail_scan, gmail_read, drive_list, drive_read_backup, drive_search, drive_read_file, calendar_list, tasks_list, telegram_status, and fetch_webpage for read-only lookups; ' +
       'propose gmail_send, gmail_reply, gmail_draft, gmail_archive, gmail_trash, gmail_delete_trash, calendar_create, calendar_update, tasks_create, tasks_complete, telegram_send, drive_backup, and drive_delete for user approval. ' +
       'For deleting mail older than 30 days without mentioning Trash, scan category "old30d" and immediately propose gmail_trash (passing query "older_than:30d -in:trash" and/or messageIds). ' +

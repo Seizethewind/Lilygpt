@@ -28,16 +28,22 @@ export async function runRouterAgentTurn(params: {
     throw new Error('Add a Router entry (label, key, URL) in Settings > Server Env to route to Router.');
   }
 
-  const workingMessages = buildRouterMessages(params.messages, params.documents, params.webSearchEnabled, params.memoryContext);
   const mcpRegistry = await loadActiveMcpRegistry();
   for (const warn of mcpRegistry.warnings) {
     params.onTrace({ id: `mcp-warn-${Date.now()}`, type: 'error', label: 'MCP Discovery', detail: warn, status: 'error' });
   }
+  const workingMessages = buildRouterMessages(
+    params.messages,
+    params.documents,
+    params.webSearchEnabled,
+    params.memoryContext,
+    Array.from(mcpRegistry.bindings.keys())
+  );
   const tools = buildRouterTools(params.webSearchEnabled, mcpRegistry.routerTools);
   const sourcesMap = new Map<string, ServerGroundingSource>();
   const previewCache = new Map<string, Record<string, unknown>>();
 
-  for (let step = 0; step < 4; step++) {
+  for (let step = 0; step < 8; step++) {
     if (params.signal.aborted) return;
     const stepStart = Date.now();
     const thinkId = `router-step-${step}-${stepStart}`;
@@ -66,6 +72,7 @@ export async function runRouterAgentTurn(params: {
     });
 
     if (toolCalls.length === 0) break;
+    if (assistantContent.trim()) params.onDelta('\n\n');
 
     workingMessages.push({
       role: 'assistant',
