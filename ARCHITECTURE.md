@@ -24,13 +24,13 @@ Every directory is organized by its functional responsibility, and every code fi
 - `server/fetchRouterStreamTurn/fetchRouterStreamTurn.ts`: `fetchRouterStreamTurn()` — Streams OpenAI-compatible Router SSE chunks (`stream: true`) while assembling incremental `tool_calls` payloads across round-robin pool slots.
 - `server/runRouterAgentTurn/runRouterAgentTurn.ts`: `runRouterAgentTurn()` — Runs streaming specialist PDF, web search, Workspace, and external MCP tool turns against the configured OpenAI-compatible Router.
 - `server/handleAgentChatRequest/handleAgentChatRequest.ts`: `handleAgentChatRequest()` — Validates `POST /api/agent/chat` payloads, routes to Gemini or Router, and streams SSE events including Workspace proposals.
-- `server/validateRouterUrl/validateRouterUrl.ts`: `validateRouterUrl()` — Validates `VERIFIER_ROUTER_URL` scheme and blocks loopback/private network addresses.
+- `server/validateRouterUrl/validateRouterUrl.ts`: `validateRouterUrl()` — Strips invisible Unicode control characters, validates `http:`/`https:` scheme, and blocks loopback/private network and IPv6 ULA/link-local addresses.
 - `server/verifyWithGemini/verifyWithGemini.ts`: `verifyWithGemini()` — Audits local agent drafts using `gemini-4-hydrogen` structured JSON verdicts, full tool output JSON, retry attempt context, and episodic lessons.
-- `server/verifyWithRouter/verifyWithRouter.ts`: `verifyWithRouter()` — Audits local agent drafts via an OpenAI-compatible router URL with full tool output JSON, multi-key rotation, and episodic lesson output.
+- `server/verifyWithRouter/verifyWithRouter.ts`: `verifyWithRouter()` — Audits local agent drafts via an OpenAI-compatible router URL with 60s timeout, `response_format` fallback, fenced JSON parsing, multi-key rotation, and episodic lesson output.
 - `server/composeVerificationOutcome/composeVerificationOutcome.ts`: `composeVerificationOutcome()` — Composes the final user-facing report grounded in verified tool output JSON, indicating verification success or failure after up to 10 retries.
 - `server/handleVerifierCheckRequest/handleVerifierCheckRequest.ts`: `handleVerifierCheckRequest()` — Routes `POST /api/verifier/check` audits to Gemini or custom router.
 - `server/handleVerifierComposeRequest/handleVerifierComposeRequest.ts`: `handleVerifierComposeRequest()` — Handles `POST /api/verifier/compose` final outcome report composition.
-- `server/handleVerifierStatusRequest/handleVerifierStatusRequest.ts`: `handleVerifierStatusRequest()` — Reports configured verifier backends without exposing secrets.
+- `server/handleVerifierStatusRequest/handleVerifierStatusRequest.ts`: `handleVerifierStatusRequest()` — Reports configured verifier backends (`verifier` pool or `router` fallback) without exposing secrets.
 - `server/providerPoolTypes/providerPoolTypes.ts`: TypeScript types for `router`, `verifier`, `gemini`, and `mcp` provider pools, entries, and KV bindings.
 - `server/providerPoolState/providerPoolState.ts`: Per-isolate state holding KV binding reference, stored provider entries, and round-robin indices.
 - `server/normalizeStoredPools/normalizeStoredPools.ts`: `normalizeStoredPools()` — Validates and normalizes stored KV provider pool documents.
@@ -173,7 +173,7 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/getFirebaseIdToken/getFirebaseIdToken.ts`: `getFirebaseIdToken()` — Retrieves the current Firebase user's ID token for authenticated server API requests.
 - `client/renderAccountSettings/renderAccountSettings.tsx`: `RenderAccountSettings` — Google Account sign-in/out, task Alerts toggle, and OPFS/Export/Import storage controls.
 - `client/renderEngineSettings/renderEngineSettings.tsx`: `RenderEngineSettings` — Cloud Router / Local WebGPU, local model weights, and Verifier settings controls.
-- `client/renderProviderEntryForm/renderProviderEntryForm.tsx`: `RenderProviderEntryForm` — Add/edit form for provider pool entries (`label`, `apiKey` / Bearer token, `url`, `model` / tool filter).
+- `client/renderProviderEntryForm/renderProviderEntryForm.tsx`: `RenderProviderEntryForm` — Add/edit form for provider pool entries (`label`, `apiKey` / Bearer token, normalized `url`, `model` / tool filter) stripping invisible pasted characters and auto-prepending `https://` when omitted.
 - `client/renderProviderPoolCard/renderProviderPoolCard.tsx`: `RenderProviderPoolCard` — Card showing masked provider entries, round-robin order, live MCP connection testing, and add/edit/delete actions.
 - `client/renderInboundMcpCard/renderInboundMcpCard.tsx`: `RenderInboundMcpCard` — Lilygpt `/mcp` endpoint URL, secret rotation/custom token input, and exposed read-only tool inventory.
 - `client/renderServerEnvSettings/renderServerEnvSettings.tsx`: `RenderServerEnvSettings` — Server Env settings card managing Router, Verifier, Gemini, External MCP pools, and Lilygpt's inbound MCP secret (KV-backed on Cloudflare).

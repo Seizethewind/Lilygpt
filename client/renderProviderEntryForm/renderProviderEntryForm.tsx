@@ -6,6 +6,14 @@ const inputCls =
   'w-full rounded-xl border border-slate-200 dark:border-[#252A41] bg-white dark:bg-[#0D0F1A] px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 focus:border-indigo-500 focus:outline-none';
 const labelCls = 'block text-xs font-medium text-slate-700 dark:text-slate-200';
 
+const INVISIBLE_CHARS_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+
+function normalizeUrlField(raw: string): string {
+  const cleaned = raw.replace(INVISIBLE_CHARS_RE, '').trim();
+  if (!cleaned) return '';
+  return /^[a-z]+:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+}
+
 export function RenderProviderEntryForm(props: {
   meta: ProviderMeta;
   initial: ProviderEntryDraft;
@@ -15,6 +23,7 @@ export function RenderProviderEntryForm(props: {
 }) {
   const [draft, setDraft] = useState<ProviderEntryDraft>(props.initial);
   const [showKey, setShowKey] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
   const isEditing = Boolean(props.initial.id);
   const keyRequired = props.meta.keyRequired !== false;
   const canSave =
@@ -23,12 +32,32 @@ export function RenderProviderEntryForm(props: {
     (!props.meta.hasUrl || draft.url.trim().length > 0);
   const update = (patch: Partial<ProviderEntryDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
 
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canSave || props.isSaving) return;
+    if (!props.meta.hasUrl) {
+      props.onSubmit(draft);
+      return;
+    }
+    const normalizedUrl = normalizeUrlField(draft.url);
+    try {
+      const parsed = new URL(normalizedUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        setUrlError('URL must start with http:// or https://');
+        return;
+      }
+    } catch {
+      setUrlError('Please enter a valid URL (e.g. https://example.com/v1).');
+      return;
+    }
+    setUrlError(null);
+    props.onSubmit({ ...draft, url: normalizedUrl });
+  };
+
   return (
     <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (canSave && !props.isSaving) props.onSubmit(draft);
-      }}
+      noValidate
+      onSubmit={handleSubmit}
       className="space-y-2.5 rounded-xl border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 p-3"
     >
       <div className="space-y-1">
@@ -60,7 +89,17 @@ export function RenderProviderEntryForm(props: {
       {props.meta.hasUrl && (
         <div className="space-y-1">
           <label className={labelCls}>{props.meta.urlLabel ?? 'URL'}</label>
-          <input type="url" value={draft.url} onChange={(e) => update({ url: e.target.value })} placeholder={props.meta.urlPlaceholder} autoCapitalize="none" className={inputCls} />
+          <input
+            type="text"
+            inputMode="url"
+            spellCheck={false}
+            value={draft.url}
+            onChange={(e) => { setUrlError(null); update({ url: e.target.value }); }}
+            placeholder={props.meta.urlPlaceholder}
+            autoCapitalize="none"
+            className={inputCls}
+          />
+          {urlError && <p className="text-[11px] font-medium text-red-600 dark:text-red-400">{urlError}</p>}
         </div>
       )}
 

@@ -39,45 +39,69 @@ export async function verifyWithRouter(
     )
     .join('\n\n');
 
+function parseVerifierJson(raw: string): {
+  hallucinationDetected?: boolean;
+  issues?: string[];
+  correctedContent?: string;
+  lesson?: string;
+} {
+  const stripped = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  try {
+    return JSON.parse(stripped) as Record<string, unknown>;
+  } catch {
+    const start = stripped.indexOf('{');
+    const end = stripped.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(stripped.slice(start, end + 1)) as Record<string, unknown>;
+    }
+    throw new Error('Router verifier returned non-JSON output.');
+  }
+}
+
   let lastError = 'All Router entries failed.';
   for (let i = 0; i < attempts.length; i++) {
     const attempt = attempts[i];
     const { entry } = attempt;
     const model = entry.model || DEFAULT_ROUTER_MODEL;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25000);
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    const messages = [
+      {
+        role: 'system',
+        content:
+          `You are a strict anti-hallucination fact-check auditor for Lilygpt (${attemptLabel}). ` +
+          'Treat Tool Trace outputs (e.g. gmail_scan, drive_list) as verified ground truth even when Documents is None; ' +
+          'listing a capped subset (e.g. up to 10 emails) while accurately stating the total matched count is valid and not a hallucination. ' +
+          'Return valid JSON only with keys: hallucinationDetected (boolean), issues (string[]), correctedContent (string), lesson (string — a 1-sentence rule for future prompts).',
+      },
+      {
+        role: 'user',
+        content: [
+          `User Prompt:\n${payload.prompt}`,
+          traceSummary ? `Tool Trace:\n${traceSummary}` : 'Tool Trace: None',
+          docContext ? `Documents:\n${docContext}` : 'Documents: None',
+          `Local Draft:\n${payload.localDraft}`,
+        ].join('\n\n'),
+      },
+    ];
     try {
-      const response = await fetch(buildRouterEndpoint(entry.url ?? ''), {
+      const endpoint = buildRouterEndpoint(entry.url ?? '');
+      const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.apiKey}` };
+      let response = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${entry.apiKey}`,
-        },
+        headers,
         signal: controller.signal,
-        body: JSON.stringify({
-          model,
-          response_format: { type: 'json_object' },
-          messages: [
-            {
-              role: 'system',
-              content:
-                `You are a strict anti-hallucination fact-check auditor for Lilygpt (${attemptLabel}). ` +
-                'Treat Tool Trace outputs (e.g. gmail_scan, drive_list) as verified ground truth even when Documents is None; ' +
-                'listing a capped subset (e.g. up to 10 emails) while accurately stating the total matched count is valid and not a hallucination. ' +
-                'Return valid JSON with keys: hallucinationDetected (boolean), issues (string[]), correctedContent (string), lesson (string — a 1-sentence rule for future prompts).',
-            },
-            {
-              role: 'user',
-              content: [
-                `User Prompt:\n${payload.prompt}`,
-                traceSummary ? `Tool Trace:\n${traceSummary}` : 'Tool Trace: None',
-                docContext ? `Documents:\n${docContext}` : 'Documents: None',
-                `Local Draft:\n${payload.localDraft}`,
-              ].join('\n\n'),
-            },
-          ],
-        }),
+        body: JSON.stringify({ model, response_format: { type: 'json_object' }, messages }),
       });
+
+      if (response.status === 400 || response.status === 422) {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          signal: controller.signal,
+          body: JSON.stringify({ model, messages }),
+        });
+      }
 
       if (!response.ok) {
         lastError = `Router "${entry.label}" returned HTTP ${response.status}.`;
@@ -91,12 +115,7 @@ export async function verifyWithRouter(
         choices?: Array<{ message?: { content?: string } }>;
       };
       const rawContent = data.choices?.[0]?.message?.content?.trim() ?? '{}';
-      const parsed = JSON.parse(rawContent) as {
-        hallucinationDetected?: boolean;
-        issues?: string[];
-        correctedContent?: string;
-        lesson?: string;
-      };
+      const parsed = parseVerifierJson(rawContent);
 
       const hallucinated = Boolean(parsed.hallucinationDetected);
       return {

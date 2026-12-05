@@ -33,8 +33,8 @@ export async function saveProviderEntry(input: ProviderEntryInput): Promise<void
   if (provider !== 'gemini') {
     const rawUrl = (input.url ?? '').trim();
     if (!rawUrl) throw new Error('URL is required.');
-    validateRouterUrl(rawUrl, `${provider} URL`);
-    url = rawUrl;
+    const parsedUrl = validateRouterUrl(rawUrl, `${provider} URL`);
+    url = parsedUrl.toString().replace(/\/+$/, '');
     model = (input.model ?? '').trim().slice(0, 128) || undefined;
   }
 
