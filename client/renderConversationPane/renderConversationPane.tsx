@@ -27,9 +27,11 @@ export function RenderConversationPane(props: {
   session: AgentSession;
   prompt: string;
   webSearchEnabled: boolean;
+  jsonOutputMode: boolean;
   isStreaming: boolean;
   onPromptChange: (value: string) => void;
   onToggleWebSearch: () => void;
+  onToggleJsonOutput: () => void;
   onAttachFiles: (files: FileList) => void;
   onRemoveDocument: (id: string) => void;
   onSendPrompt: (overridePrompt?: string) => void;
@@ -94,9 +96,11 @@ export function RenderConversationPane(props: {
         prompt={props.prompt}
         documents={props.session.documents}
         webSearchEnabled={props.webSearchEnabled}
+        jsonOutputMode={props.jsonOutputMode}
         isStreaming={props.isStreaming}
         onPromptChange={props.onPromptChange}
         onToggleWebSearch={props.onToggleWebSearch}
+        onToggleJsonOutput={props.onToggleJsonOutput}
         onAttachFiles={props.onAttachFiles}
         onRemoveDocument={props.onRemoveDocument}
         onSubmit={() => props.onSendPrompt()}

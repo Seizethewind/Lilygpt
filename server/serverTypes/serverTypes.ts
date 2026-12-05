@@ -1,4 +1,7 @@
+import type { LilyAiProfileOverrides } from '../../LilyAi/lilyAiTypes.ts';
+
 export type SpecialistProviderMode = 'auto' | 'gemini' | 'router';
+export type AgentResponseFormat = 'text' | 'json';
 
 export interface ServerAttachedDocument {
   id: string;
@@ -57,6 +60,7 @@ export interface VerifierCheckRequest {
   preferredProvider?: SpecialistProviderMode;
   attemptNumber?: number;
   maxAttempts?: number;
+  lilyAiOverrides?: LilyAiProfileOverrides;
 }
 
 export interface VerifierCheckResponse {
@@ -79,6 +83,7 @@ export interface VerifierComposeRequest {
   maxAttempts: number;
   issues: string[];
   preferredProvider?: SpecialistProviderMode;
+  lilyAiOverrides?: LilyAiProfileOverrides;
 }
 
 export interface VerifierComposeResponse {

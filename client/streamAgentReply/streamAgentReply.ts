@@ -12,6 +12,7 @@ export async function streamAgentReply(params: {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   documents: AttachedDocument[];
   webSearchEnabled: boolean;
+  responseFormat?: 'text' | 'json';
   preferredProvider?: VerifierProviderMode;
   memoryContext?: string;
   googleAccessToken?: string | null;
@@ -37,6 +38,7 @@ export async function streamAgentReply(params: {
       messages: params.messages,
       documents: params.documents,
       webSearchEnabled: params.webSearchEnabled,
+      ...(params.responseFormat ? { responseFormat: params.responseFormat } : {}),
       preferredProvider: params.preferredProvider ?? 'auto',
       ...(params.memoryContext ? { memoryContext: params.memoryContext } : {}),
     }),

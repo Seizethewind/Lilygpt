@@ -66,8 +66,13 @@ export async function fetchRouterStreamTurn(params: {
       });
 
       if (!res.ok) {
-        lastErr = `Router "${entry.label}" returned HTTP ${res.status}.`;
-        const retryable = [401, 403, 408, 429, 500, 502, 503, 504].includes(res.status);
+        const errBody = await res.text().catch(() => '');
+        const hasImages = params.messages.some((m) => Array.isArray(m.content) && m.content.some((p) => (p as { type?: string }).type === 'image_url'));
+        const visionRejected = (res.status === 400 || res.status === 422) && hasImages && /image|vision|multimodal|content/i.test(errBody);
+        lastErr = visionRejected
+          ? `Router model "${model}" rejected the image input (HTTP ${res.status}): choose a vision-capable model in Settings > Server Env.`
+          : `Router "${entry.label}" returned HTTP ${res.status}.`;
+        const retryable = [401, 403, 408, 429, 500, 502, 503, 504].includes(res.status) || visionRejected;
         if (retryable && i + 1 < attempts.length) continue;
         throw new Error(lastErr);
       }

@@ -4,6 +4,7 @@ import { createServer as createViteServer } from 'vite';
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
 import { handleHistoryRecordsRequest } from '../handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts';
 import { handleHistorySyncRequest } from '../handleHistorySyncRequest/handleHistorySyncRequest.ts';
+import { handleLilyAiProfileRequest } from '../handleLilyAiProfileRequest/handleLilyAiProfileRequest.ts';
 import { handleMcpProxyRequest } from '../handleMcpProxyRequest/handleMcpProxyRequest.ts';
 import { handleMcpServerRequest } from '../handleMcpServerRequest/handleMcpServerRequest.ts';
 import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMemoryRecallRequest.ts';
@@ -45,6 +46,9 @@ export async function startServer(): Promise<void> {
   app.get('/api/env', handleServerEnvRequest);
   app.post('/api/env', handleServerEnvRequest);
   app.delete('/api/env/:provider/:id', handleServerEnvRequest);
+  app.get('/api/lilyai/profile', handleLilyAiProfileRequest);
+  app.post('/api/lilyai/profile', handleLilyAiProfileRequest);
+  app.delete('/api/lilyai/profile', handleLilyAiProfileRequest);
   app.get('/api/verifier/status', handleVerifierStatusRequest);
   app.post('/api/verifier/check', handleVerifierCheckRequest);
   app.post('/api/verifier/compose', handleVerifierComposeRequest);

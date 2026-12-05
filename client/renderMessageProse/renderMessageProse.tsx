@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { formatInlineProse } from '../formatInlineProse/formatInlineProse.tsx';
+import { RenderJsonCodeBlock } from '../renderJsonCodeBlock/renderJsonCodeBlock.tsx';
 
 export const RenderMessageProse = memo(function RenderMessageProse(props: { content: string }) {
   const blocks = props.content.split(/```/);
@@ -9,15 +10,9 @@ export const RenderMessageProse = memo(function RenderMessageProse(props: { cont
       {blocks.map((block, blockIndex) => {
         if (blockIndex % 2 === 1) {
           const firstNewline = block.indexOf('\n');
+          const language = firstNewline >= 0 ? block.slice(0, firstNewline).trim() : '';
           const codeBody = firstNewline >= 0 ? block.slice(firstNewline + 1) : block;
-          return (
-            <pre
-              key={blockIndex}
-              className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#0B0D16] p-3.5 text-[13px] leading-6 text-slate-800 dark:text-slate-200"
-            >
-              <code>{codeBody.trimEnd()}</code>
-            </pre>
-          );
+          return <RenderJsonCodeBlock key={blockIndex} language={language} code={codeBody} />;
         }
 
         const lines = block.split(/\r?\n/);

@@ -1,9 +1,11 @@
+import type { LilyAiChannel, LilyAiProfileOverrides } from '../../LilyAi/lilyAiTypes.ts';
 import { buildRouterMessages, buildRouterTools } from '../buildRouterChatPayload/buildRouterChatPayload.ts';
 import { dispatchSpecialistToolCall } from '../dispatchSpecialistToolCall/dispatchSpecialistToolCall.ts';
 import { fetchRouterStreamTurn } from '../fetchRouterStreamTurn/fetchRouterStreamTurn.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { loadActiveMcpRegistry } from '../mcpAgentBridge/mcpAgentBridge.ts';
 import type {
+  AgentResponseFormat,
   ServerAttachedDocument,
   ServerChatMessage,
   ServerGroundingSource,
@@ -15,6 +17,10 @@ export async function runRouterAgentTurn(params: {
   messages: ServerChatMessage[];
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
+  responseFormat?: AgentResponseFormat;
+  channel?: LilyAiChannel;
+  botUsername?: string;
+  lilyAiOverrides?: LilyAiProfileOverrides;
   memoryContext?: string;
   userId?: string;
   googleAccessToken?: string;
@@ -37,11 +43,14 @@ export async function runRouterAgentTurn(params: {
     params.documents,
     params.webSearchEnabled,
     params.memoryContext,
-    Array.from(mcpRegistry.bindings.keys())
+    Array.from(mcpRegistry.bindings.keys()),
+    params.responseFormat ?? 'text',
+    { channel: params.channel ?? 'web', botUsername: params.botUsername, overrides: params.lilyAiOverrides }
   );
   const tools = buildRouterTools(params.webSearchEnabled, mcpRegistry.routerTools);
   const sourcesMap = new Map<string, ServerGroundingSource>();
   const previewCache = new Map<string, Record<string, unknown>>();
+  const hasImageDocs = params.documents.some((d) => d.mimeType.startsWith('image/'));
 
   for (let step = 0; step < 8; step++) {
     if (params.signal.aborted) return;
@@ -51,7 +60,14 @@ export async function runRouterAgentTurn(params: {
       id: thinkId,
       type: 'thinking',
       label: `Router · Step ${step + 1}`,
-      detail: params.webSearchEnabled ? 'Processing with web search and tools' : 'Processing specialist request',
+      detail:
+        params.responseFormat === 'json' && hasImageDocs
+          ? 'Analyzing image and extracting structured JSON'
+          : hasImageDocs
+            ? 'Analyzing attached image with Router Vision'
+            : params.webSearchEnabled
+              ? 'Processing with web search and tools'
+              : 'Processing specialist request',
       status: 'running',
     });
 

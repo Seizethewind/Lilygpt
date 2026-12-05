@@ -1,3 +1,4 @@
+import { buildLilyAiVerifierAuditPrompt } from '../../LilyAi/selfCheck.ts';
 import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { resolveVerifierPool } from '../resolveVerifierPool/resolveVerifierPool.ts';
@@ -68,11 +69,7 @@ function parseVerifierJson(raw: string): {
     const messages = [
       {
         role: 'system',
-        content:
-          `You are a strict anti-hallucination fact-check auditor for Lilygpt (${attemptLabel}). ` +
-          'Treat Tool Trace outputs (e.g. gmail_scan, drive_list) as verified ground truth even when Documents is None; ' +
-          'listing a capped subset (e.g. up to 10 emails) while accurately stating the total matched count is valid and not a hallucination. ' +
-          'Return valid JSON only with keys: hallucinationDetected (boolean), issues (string[]), correctedContent (string), lesson (string — a 1-sentence rule for future prompts).',
+        content: buildLilyAiVerifierAuditPrompt({ attemptLabel, overrides: payload.lilyAiOverrides }),
       },
       {
         role: 'user',

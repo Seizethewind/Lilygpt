@@ -25,6 +25,7 @@ export function RenderWorkspaceMain(props: {
   runtimeState: ExecutionRuntimeState;
   prompt: string;
   webSearchEnabled: boolean;
+  jsonOutputMode: boolean;
   isStreaming: boolean;
   engineMode: ComputeEngineMode;
   routerStatus: RouterStatusInfo;
@@ -77,6 +78,7 @@ export function RenderWorkspaceMain(props: {
   onRefreshBackendStatus: () => Promise<void>;
   onPromptChange: (value: string) => void;
   onToggleWebSearch: () => void;
+  onToggleJsonOutput: () => void;
   onSendPrompt: (overridePrompt?: string) => void;
   onStopStreaming: () => void;
   onApproveToolProposal: (messageId: string, proposal: PendingToolProposal, editedCode: string) => void;
@@ -90,37 +92,17 @@ export function RenderWorkspaceMain(props: {
       <Suspense fallback={<div className="p-6 text-xs text-slate-500 dark:text-slate-400">Loading view…</div>}>
       {props.activeTab === 'settings' && (
         <RenderSettingsView
-          routerStatus={props.routerStatus}
-          verifierStatus={props.verifierStatus}
-          themePreference={props.themePreference}
-          engineMode={props.engineMode}
-          presets={props.presets}
-          modelState={props.modelState}
-          verifierMode={props.verifierMode}
-          maxVerificationRetries={props.maxVerificationRetries}
-          episodicMemoryCount={props.episodicMemoryCount}
-          googleAccount={props.googleAccount}
-          vaultStats={props.vaultStats}
-          supabaseSyncStatus={props.supabaseSyncStatus}
-          telegramPrefs={props.telegramPrefs}
-          weatherLocation={props.weatherLocation}
-          onUpdateTelegramPrefs={props.onUpdateTelegramPrefs}
-          onUpdateWeatherLocation={props.onUpdateWeatherLocation}
-          onChangeTheme={props.onChangeTheme}
-          onChangeEngineMode={props.onChangeEngineMode}
-          onSelectPreset={props.onSelectPreset}
-          onLoadModel={props.onLoadModel}
-          onUnloadModel={props.onUnloadModel}
-          onChangeVerifierMode={props.onChangeVerifierMode}
-          onChangeMaxRetries={props.onChangeMaxRetries}
-          onClearEpisodicMemory={props.onClearEpisodicMemory}
-          onRefreshStatus={props.onRefreshBackendStatus}
-          onGoogleSignIn={() => { props.onGoogleSignIn(); }}
-          onGoogleSignOut={() => { props.onGoogleSignOut(); }}
-          onToggleAlerts={props.onToggleAlerts}
-          onExportBackup={props.onExportBackup}
-          onImportBackup={props.onImportBackup}
-          onRequestConfirm={props.onRequestConfirm}
+          routerStatus={props.routerStatus} verifierStatus={props.verifierStatus} themePreference={props.themePreference}
+          engineMode={props.engineMode} presets={props.presets} modelState={props.modelState}
+          verifierMode={props.verifierMode} maxVerificationRetries={props.maxVerificationRetries} episodicMemoryCount={props.episodicMemoryCount}
+          googleAccount={props.googleAccount} vaultStats={props.vaultStats} supabaseSyncStatus={props.supabaseSyncStatus}
+          telegramPrefs={props.telegramPrefs} weatherLocation={props.weatherLocation}
+          onUpdateTelegramPrefs={props.onUpdateTelegramPrefs} onUpdateWeatherLocation={props.onUpdateWeatherLocation}
+          onChangeTheme={props.onChangeTheme} onChangeEngineMode={props.onChangeEngineMode} onSelectPreset={props.onSelectPreset}
+          onLoadModel={props.onLoadModel} onUnloadModel={props.onUnloadModel} onChangeVerifierMode={props.onChangeVerifierMode}
+          onChangeMaxRetries={props.onChangeMaxRetries} onClearEpisodicMemory={props.onClearEpisodicMemory} onRefreshStatus={props.onRefreshBackendStatus}
+          onGoogleSignIn={() => { props.onGoogleSignIn(); }} onGoogleSignOut={() => { props.onGoogleSignOut(); }} onToggleAlerts={props.onToggleAlerts}
+          onExportBackup={props.onExportBackup} onImportBackup={props.onImportBackup} onRequestConfirm={props.onRequestConfirm}
         />
       )}
 
@@ -179,9 +161,11 @@ export function RenderWorkspaceMain(props: {
             session={props.activeSession}
             prompt={props.prompt}
             webSearchEnabled={props.webSearchEnabled}
+            jsonOutputMode={props.jsonOutputMode}
             isStreaming={props.isStreaming}
             onPromptChange={props.onPromptChange}
             onToggleWebSearch={props.onToggleWebSearch}
+            onToggleJsonOutput={props.onToggleJsonOutput}
             onAttachFiles={props.onAttachFiles}
             onRemoveDocument={props.onRemoveDocument}
             onSendPrompt={props.onSendPrompt}

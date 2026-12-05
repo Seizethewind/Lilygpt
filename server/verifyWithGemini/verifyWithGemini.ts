@@ -1,4 +1,5 @@
 import { Type } from '@google/genai';
+import { buildLilyAiVerifierAuditPrompt } from '../../LilyAi/selfCheck.ts';
 import { executeWithGeminiKeyRing } from '../executeWithGeminiKeyRing/executeWithGeminiKeyRing.ts';
 import type {
   VerifierCheckRequest,
@@ -28,10 +29,7 @@ export async function verifyWithGemini(
     .join('\n\n');
 
   const auditPrompt = [
-    `You are the strict anti-hallucination fact-check auditor for Lilygpt (${attemptLabel}).`,
-    'Check whether the local model hallucinated facts, ignored tool outputs, miscalculated, or drifted from the user request.',
-    'Treat Executed Tool Trace entries (e.g. gmail_scan, drive_list, evaluateMath) as verified ground truth alongside Attached Documents—do NOT flag tool-returned email details as ungrounded when Attached Documents is None.',
-    'Summarizing a capped subset (e.g. up to 10 emails) while accurately reporting the total match count from the tool trace is valid and must NOT be flagged as incomplete or hallucinated.',
+    buildLilyAiVerifierAuditPrompt({ attemptLabel, overrides: payload.lilyAiOverrides }),
     `User Prompt:\n${payload.prompt}`,
     traceSummary ? `Executed Tool Trace:\n${traceSummary}` : 'Executed Tool Trace: None',
     docContext ? `Attached Documents:\n${docContext}` : 'Attached Documents: None',

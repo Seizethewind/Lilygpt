@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { loadLilyAiProfile } from '../lilyAiProfileStore/lilyAiProfileStore.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { resolveVerifierPool } from '../resolveVerifierPool/resolveVerifierPool.ts';
@@ -22,6 +23,7 @@ export async function handleVerifierCheckRequest(
     return;
   }
 
+  const lilyAiOverrides = await loadLilyAiProfile(user.uid);
   const payload: VerifierCheckRequest = {
     prompt,
     localDraft,
@@ -30,6 +32,7 @@ export async function handleVerifierCheckRequest(
     preferredProvider: body.preferredProvider ?? 'auto',
     attemptNumber: typeof body.attemptNumber === 'number' ? body.attemptNumber : undefined,
     maxAttempts: typeof body.maxAttempts === 'number' ? body.maxAttempts : undefined,
+    lilyAiOverrides,
   };
 
   const hasGemini = manageProviderPools({ mode: 'count', provider: 'gemini' }).count > 0;

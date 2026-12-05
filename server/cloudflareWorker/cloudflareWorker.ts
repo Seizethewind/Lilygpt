@@ -1,6 +1,7 @@
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
 import { handleHistoryRecordsRequest } from '../handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts';
 import { handleHistorySyncRequest } from '../handleHistorySyncRequest/handleHistorySyncRequest.ts';
+import { handleLilyAiProfileRequest } from '../handleLilyAiProfileRequest/handleLilyAiProfileRequest.ts';
 import { handleMcpProxyRequest } from '../handleMcpProxyRequest/handleMcpProxyRequest.ts';
 import { handleMcpServerRequest } from '../handleMcpServerRequest/handleMcpServerRequest.ts';
 import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMemoryRecallRequest.ts';
@@ -67,6 +68,10 @@ export default {
 
     if (pathname === '/api/env' && (method === 'GET' || method === 'POST')) {
       return runExpressHandlerInWorker(request, handleServerEnvRequest);
+    }
+
+    if (pathname === '/api/lilyai/profile' && (method === 'GET' || method === 'POST' || method === 'DELETE')) {
+      return runExpressHandlerInWorker(request, handleLilyAiProfileRequest);
     }
 
     const deleteEnvMatch = pathname.match(/^\/api\/env\/([^/]+)\/([^/]+)$/);

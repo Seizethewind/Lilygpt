@@ -1,18 +1,25 @@
 import type { Content, Part } from '@google/genai';
+import type { LilyAiChannel, LilyAiProfileOverrides } from '../../LilyAi/lilyAiTypes.ts';
+import { composeLilyAiSystemPrompt } from '../../LilyAi/promptBuilder.ts';
 import { buildGeminiContents } from '../buildGeminiContents/buildGeminiContents.ts';
 import { declareAgentTools } from '../declareAgentTools/declareAgentTools.ts';
 import { dispatchSpecialistToolCall } from '../dispatchSpecialistToolCall/dispatchSpecialistToolCall.ts';
 import { executeWithGeminiKeyRing } from '../executeWithGeminiKeyRing/executeWithGeminiKeyRing.ts';
 import { extractGroundingSources } from '../extractGroundingSources/extractGroundingSources.ts';
+import { buildImageJsonSystemContract, hasImageAttachment, resolveResponseFormat } from '../imageJson/imageJsonHelpers.ts';
 import { loadActiveMcpRegistry } from '../mcpAgentBridge/mcpAgentBridge.ts';
 import type {
-  ServerAttachedDocument, ServerChatMessage, ServerGroundingSource, ServerTraceEvent, ServerWorkspaceProposal,
+  AgentResponseFormat, ServerAttachedDocument, ServerChatMessage, ServerGroundingSource, ServerTraceEvent, ServerWorkspaceProposal,
 } from '../serverTypes/serverTypes.ts';
 
 export async function runAgentTurn(params: {
   messages: ServerChatMessage[];
   documents: ServerAttachedDocument[];
   webSearchEnabled: boolean;
+  responseFormat?: AgentResponseFormat;
+  channel?: LilyAiChannel;
+  botUsername?: string;
+  lilyAiOverrides?: LilyAiProfileOverrides;
   memoryContext?: string;
   userId?: string;
   googleAccessToken?: string;
@@ -26,21 +33,25 @@ export async function runAgentTurn(params: {
   const mcpRegistry = await loadActiveMcpRegistry();
   const functionDeclarations = [...declareAgentTools(), ...mcpRegistry.geminiDecls];
   const tools = params.webSearchEnabled ? [{ googleSearch: {} }, { functionDeclarations }] : [{ functionDeclarations }];
-
   const allSources = new Map<string, ServerGroundingSource>();
-  const memorySuffix = params.memoryContext?.trim()
-    ? `\n\nRelevant persistent memory & past research:\n${params.memoryContext.trim().slice(0, 2400)}`
-    : '';
+  const lastUserMsg = [...params.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const effectiveFormat = resolveResponseFormat(lastUserMsg, params.documents, params.responseFormat);
   const previewCache = new Map<string, Record<string, unknown>>();
-  const systemInstruction =
-    'You are Lilygpt (Specialist Engine powered by Gemini 4 Hydrogen), a calm, precise, tool-using assistant. ' +
-    'Cite verified sources when using web search or fetch_webpage, inspect attached PDFs/images accurately, use evaluateMath for arithmetic, ' +
-    'use gmail_scan / gmail_read / drive_list / drive_read_backup / drive_search / drive_read_file / calendar_list / tasks_list / telegram_status / fetch_webpage for read-only lookups, ' +
-    'and propose gmail_send / gmail_reply / gmail_draft / gmail_archive / gmail_trash / gmail_delete_trash / calendar_create / calendar_update / tasks_create / tasks_complete / telegram_send / drive_backup / drive_delete ' +
-    'when the user wants to send, reply, draft, archive, trash, permanently delete old Trash, schedule/update events, manage tasks, send a Telegram message, or backup/delete Drive data. ' +
-    'For active mail older than 30 days (when Trash is not mentioned), scan category "old30d" and immediately propose gmail_trash (passing query "older_than:30d -in:trash" and/or matchedIds). ' +
-    'For Trash deletion (when Trash is mentioned), scan category "oldTrash" (default in:trash older_than:30d) and immediately propose gmail_delete_trash. ' +
-    'Do not exhaust tokens listing dozens of emails in prose before proposing the deletion tool; show up to 10 detailed highlights (Subject, From, Date, Snippet) plus the exact total match count in structured Markdown.' + memorySuffix;
+  const systemInstruction = [
+    composeLilyAiSystemPrompt({
+      channel: params.channel ?? 'web',
+      engine: 'gemini',
+      webSearchEnabled: params.webSearchEnabled,
+      responseFormat: effectiveFormat,
+      hasImage: hasImageAttachment(params.documents),
+      mcpToolNames: mcpRegistry.geminiDecls.map((d) => d.name ?? '').filter(Boolean),
+      botUsername: params.botUsername,
+      userRequest: lastUserMsg,
+      memoryContext: params.memoryContext,
+      overrides: params.lilyAiOverrides,
+    }),
+    effectiveFormat === 'json' ? buildImageJsonSystemContract(lastUserMsg) : '',
+  ].filter(Boolean).join('\n\n');
 
   for (let step = 0; step < 4; step++) {
     if (params.signal.aborted) return;
@@ -89,11 +100,7 @@ export async function runAgentTurn(params: {
 
       if (chunk.functionCalls?.length) {
         for (const call of chunk.functionCalls) {
-          functionCalls.push({
-            id: call.id,
-            name: call.name,
-            args: (call.args as Record<string, unknown> | undefined) ?? {},
-          });
+          functionCalls.push({ id: call.id, name: call.name, args: (call.args as Record<string, unknown> | undefined) ?? {} });
         }
       }
 
@@ -158,30 +165,12 @@ export async function runAgentTurn(params: {
             params.onSources(Array.from(allSources.values()));
           },
         });
-        params.onTrace({
-          id: callId,
-          type: 'tool_result',
-          label: `Result · ${toolName}`,
-          detail: executed.summary,
-          status: 'completed',
-          durationMs: Date.now() - callStart,
-        });
-        responseParts.push({
-          functionResponse: { id: call.id, name: toolName, response: executed.output },
-        });
+        params.onTrace({ id: callId, type: 'tool_result', label: `Result · ${toolName}`, detail: executed.summary, status: 'completed', durationMs: Date.now() - callStart });
+        responseParts.push({ functionResponse: { id: call.id, name: toolName, response: executed.output } });
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Tool execution error';
-        params.onTrace({
-          id: callId,
-          type: 'error',
-          label: `Tool Error · ${toolName}`,
-          detail: message,
-          status: 'error',
-          durationMs: Date.now() - callStart,
-        });
-        responseParts.push({
-          functionResponse: { id: call.id, name: toolName, response: { error: message } },
-        });
+        params.onTrace({ id: callId, type: 'error', label: `Tool Error · ${toolName}`, detail: message, status: 'error', durationMs: Date.now() - callStart });
+        responseParts.push({ functionResponse: { id: call.id, name: toolName, response: { error: message } } });
       }
     }
 

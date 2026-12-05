@@ -81,6 +81,7 @@ export async function runTelegramBotCommand(params: {
       '- `/mcp tools` — List external MCP server tools',
       '- `/mcp call <tool> key:value` — Run or approve an external MCP tool',
       '- `/clear` — Reset short-term Telegram chat context',
+      '- Send a photo (with optional question or `/json [fields]`) — Image recognition & `.json` export',
       '',
       'Or simply send any normal message to chat with Lilygpt (with AI, Web Search, Memory & MCP)!',
     ].join('\n');

@@ -1,4 +1,6 @@
 import type { Request, Response } from 'express';
+import { composeLilyAiSystemPrompt } from '../../LilyAi/promptBuilder.ts';
+import { loadLilyAiProfile } from '../lilyAiProfileStore/lilyAiProfileStore.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import type { RouterChatMessage, RouterChatRequest } from '../serverTypes/serverTypes.ts';
 import { streamRouterChat } from '../streamRouterChat/streamRouterChat.ts';
@@ -29,6 +31,14 @@ export async function handleRouterChatRequest(req: Request, res: Response): Prom
     typeof body.maxNewTokens === 'number' && body.maxNewTokens > 0
       ? Math.min(2048, Math.round(body.maxNewTokens))
       : 768;
+
+  if (!messages.some((m) => m.role === 'system')) {
+    const overrides = await loadLilyAiProfile(user.uid);
+    messages.unshift({
+      role: 'system',
+      content: composeLilyAiSystemPrompt({ channel: 'web', engine: 'router', overrides }),
+    });
+  }
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');

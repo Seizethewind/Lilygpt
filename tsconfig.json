@@ -17,5 +17,5 @@
     "noUnusedParameters": true,
     "types": ["vite/client", "vite-plugin-pwa/client"]
   },
-  "include": ["client", "server"]
+  "include": ["client", "server", "LilyAi"]
 }

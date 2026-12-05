@@ -2,6 +2,19 @@
 
 Every directory is organized by its functional responsibility, and every code file exports a single primary function/component under 200 lines in pure TypeScript/JavaScript.
 
+## LilyAi Agent Architecture (`/LilyAi`)
+
+- `LilyAi/lilyAiTypes.ts`: Shared TypeScript types (`LilyAiChannel`, `LilyAiEngine`, `LilyAiTonePreset`, `LilyAiProfileOverrides`, `LilyAiPromptContext`, `LilyAiPromptSection`, `LilyAiCompiledPreview`).
+- `LilyAi/personality.ts`: `LILYAI_TONE_PRESETS` (`warm-sharp` default, `executive`, `companion`, `technical`), `LILYAI_DEFAULT_PERSONALITY`, & `buildLilyAiPersonalityBlock()`.
+- `LilyAi/role.ts`: `LILYAI_DEFAULT_ROLE` & `buildLilyAiRoleBlock()` — Core execution-first capabilities, engine tags, read vs approval-gated tool posture, and vision handling.
+- `LilyAi/response.ts`: `LILYAI_DEFAULT_RESPONSE_STYLE` & `buildLilyAiResponseBlock()` — Formatting craft, conciseness, anti-filler rules, and strict JSON output rules.
+- `LilyAi/guardrails.ts`: `LILYAI_DEFAULT_GUARDRAILS` & `buildLilyAiGuardrailsBlock()` — Anti-hallucination, source citation, and secret-redaction guardrails.
+- `LilyAi/channels.ts`: `LILYAI_DEFAULT_WEB_CHANNEL`, `LILYAI_DEFAULT_TELEGRAM_CHANNEL`, & `buildLilyAiChannelBlock()` — Per-channel formatting profiles (`web`, `telegram`, `local`, `verifier`).
+- `LilyAi/routingAndMemory.ts`: `buildLilyAiRoutingMemoryBlock()` — Autonomous multi-tool routing guidance and persistent episodic memory reflection rules.
+- `LilyAi/selfCheck.ts`: `buildLilyAiSelfCheckBlock()`, `buildLilyAiVerifierAuditPrompt()`, & `buildLilyAiVerifierComposePrompt()` — Final self-check quality polish and unified Verifier audit/compose builders.
+- `LilyAi/overrideSanitizer.ts`: `sanitizeLilyAiOverrides()`, `hasCustomLilyAiOverrides()`, `loadLocalLilyAiOverrides()`, & `saveLocalLilyAiOverrides()`.
+- `LilyAi/promptBuilder.ts`: `buildLilyAiSections()`, `composeLilyAiSystemPrompt()`, & `buildLilyAiCompiledPreview()` — Composes ordered system prompts and section breakdowns across all channels.
+
 ## Server Modules (`/server`)
 
 - `server/serverTypes/serverTypes.ts`: Shared TypeScript interfaces for server messages, documents, trace events, grounding sources, specialist routing, verifier retry/compose payloads, and masked Server Env entries.
@@ -18,13 +31,14 @@ Every directory is organized by its functional responsibility, and every code fi
 - `server/describeWorkspaceProposal/describeWorkspaceProposal.ts`: `describeWorkspaceProposal()` — Formats human-readable descriptions and preview code for Workspace write proposals.
 - `server/telegram/telegramStatusTool.ts`: `executeTelegramStatusTool()` — Resolves safe, user-scoped Telegram bot configuration, webhook status, and pairing status without exposing tokens or raw chat IDs.
 - `server/dispatchSpecialistToolCall/dispatchSpecialistToolCall.ts`: `dispatchSpecialistToolCall()` — Routes specialist tool calls to deterministic tools, webpage reader, web search, `telegram_status`, Workspace reads, approval-gated Workspace/`telegram_send` proposals, or bound external MCP tools.
+- `server/imageJson/imageJsonHelpers.ts`: `isImageMimeType()`, `hasImageAttachment()`, `stripJsonCommandPrefix()`, `resolveResponseFormat()`, `buildImageJsonSystemContract()`, & `extractAndFormatJson()` — Detects image-to-JSON intent, enforces the structured JSON schema contract, and validates/repairs model JSON outputs.
 - `server/extractGroundingSources/extractGroundingSources.ts`: `extractGroundingSources()` — Deduplicates Google Search grounding URLs and titles.
 - `server/buildGeminiContents/buildGeminiContents.ts`: `buildGeminiContents()` — Converts chat history and attached text/binary documents into `Content[]`.
-- `server/runAgentTurn/runAgentTurn.ts`: `runAgentTurn()` — Runs the streaming Gemini 4 Hydrogen multi-step tool, PDF vision, Workspace/Telegram proposal, external MCP, and search grounding loop.
-- `server/buildRouterChatPayload/buildRouterChatPayload.ts`: `buildRouterTools()` & `buildRouterMessages()` — Builds OpenAI-compatible schemas (including external MCP tools and `find_tools`/`use_tool` guidance) and multimodal/PDF messages for Router specialist turns.
-- `server/fetchRouterStreamTurn/fetchRouterStreamTurn.ts`: `fetchRouterStreamTurn()` — Streams OpenAI-compatible Router SSE chunks (`stream: true`) while assembling incremental `tool_calls` payloads across round-robin pool slots.
-- `server/runRouterAgentTurn/runRouterAgentTurn.ts`: `runRouterAgentTurn()` — Runs up to 8 streaming specialist tool-calling steps (PDF, web search, Workspace, and external MCP tools) with clean paragraph breaks against the configured OpenAI-compatible Router.
-- `server/handleAgentChatRequest/handleAgentChatRequest.ts`: `handleAgentChatRequest()` — Validates `POST /api/agent/chat` payloads, routes to Gemini or Router, and streams SSE events including Workspace proposals.
+- `server/runAgentTurn/runAgentTurn.ts`: `runAgentTurn()` — Runs the streaming Gemini 4 Hydrogen multi-step tool, PDF/image vision, JSON extraction, Workspace/Telegram proposal, external MCP, and search grounding loop.
+- `server/buildRouterChatPayload/buildRouterChatPayload.ts`: `buildRouterTools()` & `buildRouterMessages()` — Builds OpenAI-compatible schemas (including external MCP tools and `find_tools`/`use_tool` guidance) and multimodal image/PDF messages with JSON schema contracts for Router specialist turns.
+- `server/fetchRouterStreamTurn/fetchRouterStreamTurn.ts`: `fetchRouterStreamTurn()` — Streams OpenAI-compatible Router SSE chunks (`stream: true`) while assembling incremental `tool_calls` payloads across round-robin pool slots and surfacing vision rejection diagnostics.
+- `server/runRouterAgentTurn/runRouterAgentTurn.ts`: `runRouterAgentTurn()` — Runs up to 8 streaming specialist tool-calling steps (image vision/JSON, PDF, web search, Workspace, and external MCP tools) with clean paragraph breaks against the configured OpenAI-compatible Router.
+- `server/handleAgentChatRequest/handleAgentChatRequest.ts`: `handleAgentChatRequest()` — Validates `POST /api/agent/chat` payloads (`responseFormat: 'text' | 'json'`), routes to Gemini or Router, and streams SSE events including Workspace proposals.
 - `server/validateRouterUrl/validateRouterUrl.ts`: `validateRouterUrl()` — Strips invisible Unicode control characters, validates `http:`/`https:` scheme, and blocks loopback/private network and IPv6 ULA/link-local addresses.
 - `server/verifyWithGemini/verifyWithGemini.ts`: `verifyWithGemini()` — Audits local agent drafts using `gemini-4-hydrogen` structured JSON verdicts, full tool output JSON, retry attempt context, and episodic lessons.
 - `server/verifyWithRouter/verifyWithRouter.ts`: `verifyWithRouter()` — Audits local agent drafts via an OpenAI-compatible router URL with 60s timeout, `response_format` fallback, fenced JSON parsing, multi-key rotation, and episodic lesson output.
@@ -64,7 +78,8 @@ Every directory is organized by its functional responsibility, and every code fi
 - `server/handleHistorySyncRequest/handleHistorySyncRequest.ts`: `handleHistorySyncRequest()` — Authenticated `GET/POST/PATCH/DELETE` handler for `/api/history/sync` and `/api/history/sessions`.
 - `server/handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts`: `handleHistoryRecordsRequest()` — Authenticated `/api/history` handler recording task runs, research briefs, and deduplicated URLs.
 - `server/handleMemoryRecallRequest/handleMemoryRecallRequest.ts`: `handleMemoryRecallRequest()` — Authenticated `/api/memory/recall`, `/api/memory/store`, and `DELETE /api/memory` hybrid vector + keyword handler.
-- `server/telegram/` (`telegramStore.ts`, `telegramFormatting.ts`, `telegramApiClient.ts`, `telegramStatusTool.ts`, `telegramCloudSync.ts`, `telegramApprovalStore.ts`, `telegramCommandRunner.ts`, `telegramAiBridge.ts`, `telegramNotificationHandler.ts`, `telegramWebhookHandler.ts`): Unified two-way Telegram control directory — KV/memory pairing + reverse `chatId -> uid` routes, HTML chunking, Bot API/webhook client, read-only status tool, Supabase History/Memory cloud sync, inline Approve & Run MCP callbacks, bot slash commands (`/help`, `/status`, `/weather`, `/memory`, `/mcp`, `/clear`), AI router/Gemini turn bridge, and authenticated REST + secret-verified `/api/telegram/webhook` ingress.
+- `server/telegram/` (`telegramStore.ts`, `telegramFormatting.ts`, `telegramApiClient.ts`, `telegramMedia.ts`, `telegramStatusTool.ts`, `telegramCloudSync.ts`, `telegramApprovalStore.ts`, `telegramCommandRunner.ts`, `telegramAiBridge.ts`, `telegramNotificationHandler.ts`, `telegramWebhookHandler.ts`): Unified two-way Telegram control directory — KV/memory pairing + reverse `chatId -> uid` routes, HTML chunking, Bot API/webhook client, 4 MB-guarded photo download & `.json` `sendDocument` export, read-only status tool, Supabase History/Memory cloud sync, inline Approve & Run MCP callbacks, bot slash commands (`/help`, `/status`, `/weather`, `/memory`, `/mcp`, `/clear`, `/json` photo captions), AI vision/router/Gemini turn bridge, and authenticated REST + secret-verified `/api/telegram/webhook` ingress.
+- `server/lilyAiProfileStore/lilyAiProfileStore.ts` & `server/handleLilyAiProfileRequest/handleLilyAiProfileRequest.ts`: KV-backed (`LILY_ENV`) + in-memory per-user `LilyAiProfileOverrides` persistence and Firebase-authenticated `GET / POST / PUT / DELETE /api/lilyai/profile` handler.
 - `server/handleWeatherForecastRequest/handleWeatherForecastRequest.ts`: Authenticated `POST /api/weather/forecast` Open-Meteo geocoding and daily weather summary handler.
 - `supabase/schema.sql`, `wrangler.jsonc`, & `public/_headers`: Idempotent Postgres + `pgvector` schema/RPC setup and Cloudflare Workers with Static Assets configuration.
 
@@ -138,11 +153,12 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/streamAgentReply/streamAgentReply.ts`: `streamAgentReply()` — Consumes `/api/agent/chat` SSE streams with abort support.
 - `client/sendSessionPrompt/sendSessionPrompt.ts`: `sendSessionPrompt()` — Server-stream prompt helper.
 - `client/formatInlineProse/formatInlineProse.tsx`: `formatInlineProse()` — Parses bold, inline code, and links safely into React nodes.
-- `client/renderMessageProse/renderMessageProse.tsx`: `RenderMessageProse` — Renders markdown headings, lists, paragraphs, and fenced code blocks.
+- `client/renderJsonCodeBlock/renderJsonCodeBlock.tsx`: `RenderJsonCodeBlock` — Renders fenced code blocks with `Copy` and one-click `Download .json` file export controls.
+- `client/renderMessageProse/renderMessageProse.tsx`: `RenderMessageProse` — Renders markdown headings, lists, paragraphs, and fenced code/JSON blocks.
 - `client/renderToolProposalCard/renderToolProposalCard.tsx`: `RenderToolProposalCard` — Displays self-created JS tool code for user approval and sandbox execution.
 - `client/renderMessageItem/renderMessageItem.tsx`: `RenderMessageItem` — Displays chat turns, inline collapsible Steps trace, verification status, and tool proposals.
 - `client/parseSlashCommand/parseSlashCommand.ts`, `client/executeSlashCommand/executeSlashCommand.ts`, `client/executeMcpSlashCommand/executeMcpSlashCommand.ts`, `client/telegram/telegramSlashCommand.ts`, & `client/renderSlashCommandMenu/renderSlashCommandMenu.tsx`: Deterministic `/` command parser, interactive autocomplete menu, and Workspace/MCP/Telegram executor (`/delete mail`, `/mail`, `/mcp tools`, `/mcp call`, `/telegram status`, `/telegram send`, `/weather`, `/agenda`, `/tasks`, `/help`) with Approve-and-Run cards for mutating actions.
-- `client/renderPromptComposer/renderPromptComposer.tsx`: `RenderPromptComposer` — Icon-led prompt input (`Attach`, `Search`, `Send`) with drag-drop uploads and `/` slash-command menu integration.
+- `client/renderPromptComposer/renderPromptComposer.tsx`: `RenderPromptComposer` — Icon-led prompt input (`Attach`, `Search`, `JSON` toggle on image attachment, `Send`) with inline image thumbnails, drag-drop uploads, and `/` slash-command menu integration.
 - `client/renderConversationPane/renderConversationPane.tsx`: `RenderConversationPane` — Pure chat workspace with centered Lilygpt hero, 3 icon prompts, message feed, and composer.
 - `client/renderToolEditorCard/renderToolEditorCard.tsx`: `RenderToolEditorCard` — Interactive custom tool and WebContainer/Worker sandbox tester card.
 - `client/renderGmailComposeCard/renderGmailComposeCard.tsx`: `RenderGmailComposeCard` — Gmail compose form with self-draft shortcut and confirmation-gated send.
@@ -176,7 +192,9 @@ Every directory is organized by its functional responsibility, and every code fi
 - `client/renderProviderPoolCard/renderProviderPoolCard.tsx`: `RenderProviderPoolCard` — Card showing masked provider entries, round-robin order, live MCP connection testing, and add/edit/delete actions.
 - `client/renderInboundMcpCard/renderInboundMcpCard.tsx`: `RenderInboundMcpCard` — Lilygpt `/mcp` endpoint URL, secret rotation/custom token input, and exposed read-only tool inventory.
 - `client/renderServerEnvSettings/renderServerEnvSettings.tsx`: `RenderServerEnvSettings` — Server Env settings card managing Router, Verifier, Gemini, External MCP pools, and Lilygpt's inbound MCP secret (KV-backed on Cloudflare).
-- `client/renderSettingsView/renderSettingsView.tsx`: `RenderSettingsView` — Unified all-in-one Settings view (Account, Storage, Theme, Engine, Model, Verifier, Server Env, and Supabase/Router/Gemini Status).
+- `client/lilyAiService/lilyAiService.ts`: Authenticated client API (`fetchLilyAiProfile`, `saveLilyAiProfileRemote`, `resetLilyAiProfileRemote`) keeping `/api/lilyai/profile` and `localStorage` overrides synchronized.
+- `client/renderLilyAiStudioCard/renderLilyAiStudioCard.tsx` & `client/renderLilyAiStudioCard/renderLilyAiPromptPreview.tsx`: Live `LilyAi Agent Profile` editor in Settings (`displayName`, 4 tone presets, personality/role/response/guardrails/channel overrides) and channel-switchable compiled prompt inspector.
+- `client/renderSettingsView/renderSettingsView.tsx`: Unified all-in-one Settings view (Account, Telegram, LilyAi Agent Profile, Standing Rules, Theme, Engine, Server Env, and Status).
 - `client/renderConfirmModal/renderConfirmModal.tsx`: `RenderConfirmModal` — Explicit confirmation modal for Gmail Trash, Email Send, and Drive overwrite/delete actions.
 - `client/styles/workspaceStyles.css`: Tailwind CSS v4 entry, `.dark` custom variant, sans-serif theme tokens, Google button styles, and `.figma-canvas-glow`.
 - `client/useThemeMode/useThemeMode.ts`: `useThemeMode()` — Manages `system | light | dark` theme preference, `prefers-color-scheme` sync, and `<html>.dark` class toggling.

@@ -16,6 +16,7 @@ import type { SupabaseSyncStatus } from '../historyTypes/historyTypes.ts';
 import type { TelegramNotificationPrefs, WeatherLocationPref } from '../notificationTypes/notificationTypes.ts';
 import { RenderAccountSettings } from '../renderAccountSettings/renderAccountSettings.tsx';
 import { RenderEngineSettings } from '../renderEngineSettings/renderEngineSettings.tsx';
+import { RenderLilyAiStudioCard } from '../renderLilyAiStudioCard/renderLilyAiStudioCard.tsx';
 import { RenderServerEnvSettings } from '../renderServerEnvSettings/renderServerEnvSettings.tsx';
 import { RenderStandingRulesCard } from '../renderStandingRulesCard/renderStandingRulesCard.tsx';
 import { RenderTelegramSettingsCard } from '../telegram/RenderTelegramSettingsCard.tsx';
@@ -94,6 +95,8 @@ export function RenderSettingsView(props: {
         onUpdateTelegramPrefs={props.onUpdateTelegramPrefs} onUpdateWeatherLocation={props.onUpdateWeatherLocation}
         onRequestConfirm={props.onRequestConfirm}
       />
+
+      <RenderLilyAiStudioCard />
 
       <RenderStandingRulesCard />
 

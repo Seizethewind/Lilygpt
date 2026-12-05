@@ -1,3 +1,5 @@
+import { loadLocalLilyAiOverrides } from '../../LilyAi/overrideSanitizer.ts';
+import { composeLilyAiSystemPrompt } from '../../LilyAi/promptBuilder.ts';
 import type {
   AttachedDocument,
   ChatMessage,
@@ -15,8 +17,8 @@ export function buildLocalAgentMessages(params: {
   latestPrompt?: string;
   recalledContext?: string;
 }): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
-  const customToolBlock = params.customTools
-    .filter((tool) => tool.enabled)
+  const enabledCustomTools = params.customTools.filter((tool) => tool.enabled);
+  const customToolBlock = enabledCustomTools
     .map((tool) => `- ${tool.name}: ${tool.description} (parameters: ${tool.parametersSchema})`)
     .join('\n');
 
@@ -47,8 +49,23 @@ export function buildLocalAgentMessages(params: {
       ]
     : [];
 
+  const combinedMemory = [
+    fewShotBlock ? `Relevant episodic memory & lessons:\n${fewShotBlock}` : '',
+    params.recalledContext?.trim() ? `Recalled persistent lessons & past research:\n${params.recalledContext.trim().slice(0, 1800)}` : '',
+  ].filter(Boolean).join('\n\n');
+
+  const lilyCorePrompt = composeLilyAiSystemPrompt({
+    channel: 'local',
+    engine: 'local-webgpu',
+    hasWebContainer: params.webContainerAvailable,
+    activeCustomToolNames: enabledCustomTools.map((t) => t.name),
+    userRequest: activeQuery,
+    memoryContext: combinedMemory,
+    overrides: loadLocalLilyAiOverrides(),
+  });
+
   const systemContent = [
-    'You are Lilygpt, a growable local AI assistant focused on chats, text documents, learned lessons, and Workspace tools.',
+    lilyCorePrompt,
     'Available built-in tools:',
     '- evaluateMath: {"expression": "math expression"}',
     '- searchSessionDocuments: {"query": "search keyword"}',
@@ -67,12 +84,6 @@ export function buildLocalAgentMessages(params: {
     '- tasks_list: {"showCompleted": false} | tasks_create: {"title": "task", "dueIso": "YYYY-MM-DD"} | tasks_complete: {"taskId": "id", "completed": true}',
     ...nodeToolsList,
     customToolBlock ? `User-approved custom tools:\n${customToolBlock}` : '',
-    'To call a tool, output ONLY a <tool_call>{"name": "...", "arguments": {...}}</tool_call> block and wait for the result.',
-    'Apply any relevant Learned Examples and correction lessons carefully so you do not repeat past errors.',
-    fewShotBlock ? `Relevant episodic memory & lessons:\n${fewShotBlock}` : '',
-    params.recalledContext?.trim()
-      ? `Recalled persistent lessons & past research:\n${params.recalledContext.trim().slice(0, 1800)}`
-      : '',
     docBlock ? `Attached text documents:\n${docBlock}` : '',
   ]
     .filter(Boolean)

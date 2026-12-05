@@ -1,11 +1,16 @@
+import { extractAndFormatJson, resolveResponseFormat } from '../imageJson/imageJsonHelpers.ts';
+import { loadLilyAiProfile } from '../lilyAiProfileStore/lilyAiProfileStore.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { runAgentTurn } from '../runAgentTurn/runAgentTurn.ts';
 import { runRouterAgentTurn } from '../runRouterAgentTurn/runRouterAgentTurn.ts';
-import type { ServerGroundingSource, ServerTraceEvent, ServerWorkspaceProposal } from '../serverTypes/serverTypes.ts';
+import type {
+  AgentResponseFormat, ServerAttachedDocument, ServerGroundingSource, ServerTraceEvent, ServerWorkspaceProposal,
+} from '../serverTypes/serverTypes.ts';
 import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 import { sendTelegramChatAction, sendTelegramReplyChunks } from './telegramApiClient.ts';
 import { stageTelegramMcpApproval } from './telegramApprovalStore.ts';
 import { recallTelegramMemoryContext, syncTelegramTurnToCloud } from './telegramCloudSync.ts';
+import { sendTelegramJsonDocument } from './telegramMedia.ts';
 import { loadTelegramTurns, saveTelegramTurns } from './telegramStore.ts';
 
 export async function runTelegramAiTurn(params: {
@@ -14,21 +19,24 @@ export async function runTelegramAiTurn(params: {
   botToken: string;
   botUsername: string;
   userText: string;
+  documents?: ServerAttachedDocument[];
+  responseFormat?: AgentResponseFormat;
 }): Promise<void> {
   const startedAt = Date.now();
-  await sendTelegramChatAction(params.botToken, params.chatId, 'typing');
+  const docs = params.documents ?? [];
+  const effectiveFormat = resolveResponseFormat(params.userText, docs, params.responseFormat);
+  const logUserText = docs.length > 0 ? `[Photo: ${docs[0].name}] ${params.userText}` : params.userText;
+
+  await sendTelegramChatAction(params.botToken, params.chatId, effectiveFormat === 'json' ? 'upload_document' : 'typing');
   await syncProviderPools(true);
 
-  const [priorTurns, memoryHint] = await Promise.all([
+  const [priorTurns, memoryHint, lilyAiOverrides] = await Promise.all([
     loadTelegramTurns(params.chatId),
     recallTelegramMemoryContext(params.uid, params.userText),
+    loadLilyAiProfile(params.uid),
   ]);
 
-  const telegramPromptPrefix = [
-    'Channel: Two-way Telegram Bot (@' + (params.botUsername || 'LilyAi') + '). Keep answers crisp, clear, and readable on mobile.',
-    'If the user asks to perform Gmail, Google Drive, Calendar, or Tasks actions, explain clearly that Google Workspace OAuth stays on the Lilygpt website.',
-    memoryHint ? `Recalled Lilygpt Cloud Memories:\n${memoryHint}` : '',
-  ].filter(Boolean).join('\n\n');
+  const telegramMemoryContext = memoryHint ? `Recalled Lilygpt Cloud Memories:\n${memoryHint}` : undefined;
 
   const messages = [
     ...priorTurns.map((t) => ({ role: t.role, content: t.content })),
@@ -62,16 +70,18 @@ export async function runTelegramAiTurn(params: {
     try {
       await fn({
         messages,
-        documents: [],
-        webSearchEnabled: true,
-        memoryContext: telegramPromptPrefix,
+        documents: docs,
+        webSearchEnabled: effectiveFormat !== 'json',
+        responseFormat: effectiveFormat,
+        channel: 'telegram',
+        botUsername: params.botUsername || 'LilyAi',
+        lilyAiOverrides,
+        memoryContext: telegramMemoryContext,
         userId: params.uid,
         signal: AbortSignal.timeout(45_000),
         onTrace: (ev) => traces.push(ev),
         onDelta: (chunk) => { draft += chunk; },
-        onSources: (found) => {
-          sources.splice(0, sources.length, ...found);
-        },
+        onSources: (found) => { sources.splice(0, sources.length, ...found); },
         onProposal: (p) => proposals.push(p),
       });
       replyText = draft.trim();
@@ -82,7 +92,7 @@ export async function runTelegramAiTurn(params: {
         await sendTelegramReplyChunks(params.botToken, params.chatId, `⚠️ ${msg}`);
         await syncTelegramTurnToCloud({
           uid: params.uid, chatId: params.chatId, botUsername: params.botUsername,
-          userText: params.userText, assistantText: msg, routedVia: usedVia,
+          userText: logUserText, assistantText: msg, routedVia: usedVia,
           traces, sources, durationMs: Date.now() - startedAt, outcome: 'failed', errorDetail: msg,
         });
         return;
@@ -99,23 +109,33 @@ export async function runTelegramAiTurn(params: {
     ].filter(Boolean).join('\n');
   }
 
-  const finalBody = [
-    replyText || (proposals.length > 0 ? 'Staged action below for your approval:' : 'Done.'),
-    ...(sources.length > 0
-      ? ['', '**Sources:**', ...sources.slice(0, 5).map((s) => `- [${s.title || s.url}](${s.url})`)]
-      : []),
-  ].join('\n');
-
-  await sendTelegramReplyChunks(params.botToken, params.chatId, finalBody);
+  let finalBody: string;
+  if (effectiveFormat === 'json') {
+    const jsonOut = extractAndFormatJson(replyText);
+    finalBody = jsonOut.previewMarkdown;
+    await sendTelegramReplyChunks(params.botToken, params.chatId, finalBody);
+    await sendTelegramJsonDocument({
+      botToken: params.botToken,
+      chatId: params.chatId,
+      jsonContent: jsonOut.validJson,
+      filename: 'image-analysis.json',
+      caption: jsonOut.parsedOk ? '📄 Structured JSON extracted from image.' : '⚠️ Wrapped raw model output into valid JSON.',
+    }).catch(() => {});
+  } else {
+    finalBody = [
+      replyText || (proposals.length > 0 ? 'Staged action below for your approval:' : 'Done.'),
+      ...(sources.length > 0
+        ? ['', '**Sources:**', ...sources.slice(0, 5).map((s) => `- [${s.title || s.url}](${s.url})`)]
+        : []),
+    ].join('\n');
+    await sendTelegramReplyChunks(params.botToken, params.chatId, finalBody);
+  }
 
   for (const p of proposals) {
     if (p.targetRuntime === 'mcp-action') {
       await stageTelegramMcpApproval({
-        uid: params.uid,
-        chatId: params.chatId,
-        botToken: params.botToken,
-        serverId: String(p.args.serverId ?? ''),
-        serverLabel: String(p.args.serverLabel ?? 'External MCP'),
+        uid: params.uid, chatId: params.chatId, botToken: params.botToken,
+        serverId: String(p.args.serverId ?? ''), serverLabel: String(p.args.serverLabel ?? 'External MCP'),
         toolName: String(p.args.toolName ?? p.toolName),
         args: (p.args.arguments && typeof p.args.arguments === 'object' ? p.args.arguments : {}) as Record<string, unknown>,
       });
@@ -125,13 +145,13 @@ export async function runTelegramAiTurn(params: {
   const now = new Date().toISOString();
   await saveTelegramTurns(params.chatId, [
     ...priorTurns,
-    { role: 'user', content: params.userText, createdAt: now },
+    { role: 'user', content: logUserText, createdAt: now },
     { role: 'assistant', content: finalBody, createdAt: now },
   ]);
 
   await syncTelegramTurnToCloud({
     uid: params.uid, chatId: params.chatId, botUsername: params.botUsername,
-    userText: params.userText, assistantText: finalBody, routedVia: usedVia,
+    userText: logUserText, assistantText: finalBody, routedVia: usedVia,
     traces, sources, durationMs: Date.now() - startedAt, outcome: 'succeeded',
   });
 }

@@ -1,8 +1,10 @@
 import type { Request, Response } from 'express';
+import { resolveResponseFormat, stripJsonCommandPrefix } from '../imageJson/imageJsonHelpers.ts';
 import { runTelegramAiTurn } from './telegramAiBridge.ts';
 import { formatTelegramMessages, sendTelegramBotMessage, sendTelegramReplyChunks } from './telegramApiClient.ts';
 import { handleTelegramCallbackQuery } from './telegramApprovalStore.ts';
 import { runTelegramBotCommand } from './telegramCommandRunner.ts';
+import { downloadTelegramImageFromMessage, type TelegramPhotoSize } from './telegramMedia.ts';
 import {
   loadTelegramChannel,
   loadTelegramChatRoute,
@@ -15,6 +17,9 @@ import {
 interface TelegramWebhookUpdate {
   message?: {
     text?: string;
+    caption?: string;
+    photo?: TelegramPhotoSize[];
+    document?: { file_id: string; file_name?: string; mime_type?: string; file_size?: number };
     chat?: { id: number | string; username?: string; first_name?: string; title?: string };
     from?: { username?: string; first_name?: string };
   };
@@ -77,8 +82,12 @@ export async function handleTelegramWebhookRequest(req: Request, res: Response):
 
     const msg = update.message;
     const chatId = msg?.chat?.id ? String(msg.chat.id) : '';
-    const text = (msg?.text ?? '').trim();
-    if (!chatId || !text) {
+    const text = (msg?.text ?? msg?.caption ?? '').trim();
+    const hasPhoto = Boolean(msg?.photo?.length);
+    const imageDocument = msg?.document?.file_id && msg.document.mime_type?.toLowerCase().startsWith('image/')
+      ? msg.document
+      : undefined;
+    if (!chatId || (!text && !hasPhoto && !imageDocument)) {
       res.json({ ok: true });
       return;
     }
@@ -122,11 +131,40 @@ export async function handleTelegramWebhookRequest(req: Request, res: Response):
       return;
     }
 
+    if (hasPhoto || imageDocument) {
+      try {
+        const doc = await downloadTelegramImageFromMessage(creds.botToken, msg);
+        if (!doc) throw new Error('No readable image attachment found.');
+        const { isJsonCommand, cleanedPrompt } = stripJsonCommandPrefix(text);
+        const responseFormat = resolveResponseFormat(text, [doc], isJsonCommand ? 'json' : undefined);
+        const userPrompt = cleanedPrompt || 'Recognize everything in this image: describe the scene, identify notable subjects or objects, and transcribe any visible text.';
+        await runTelegramAiTurn({
+          uid: route.uid, chatId, botToken: creds.botToken, botUsername: creds.botUsername || route.botUsername,
+          userText: userPrompt, documents: [doc], responseFormat,
+        });
+      } catch (err) {
+        const msgText = err instanceof Error ? err.message : 'Could not inspect attached image.';
+        await sendTelegramReplyChunks(creds.botToken, chatId, `⚠️ ${msgText}`);
+      }
+      res.json({ ok: true });
+      return;
+    }
+
     if (text.startsWith('/start')) {
       await sendTelegramReplyChunks(
         creds.botToken,
         chatId,
-        `👋 **Lilygpt Two-Way Control is active** on @${creds.botUsername || 'LilyAi'}.\nSend any question or type \`/help\` to see commands.`
+        `👋 **Lilygpt Two-Way Control is active** on @${creds.botUsername || 'LilyAi'}.\nSend any question, photo, or type \`/help\` to see commands.`
+      );
+      res.json({ ok: true });
+      return;
+    }
+
+    if (/^\/json(?:@[A-Za-z0-9_]+)?(?:\s|$)/i.test(text)) {
+      await sendTelegramReplyChunks(
+        creds.botToken,
+        chatId,
+        '📷 Attach a photo and put `/json` in the caption (for example: `/json merchant, date, total`) to get a JSON preview + downloadable `.json` file.'
       );
       res.json({ ok: true });
       return;

@@ -41,6 +41,7 @@ export function RenderWorkspaceShell() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('workspace');
   const [prompt, setPrompt] = useState('');
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
+  const [jsonOutputMode, setJsonOutputMode] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [verifierMode, setVerifierMode] = useState<VerifierProviderMode>(() => manageLocalAccountPrefs({ mode: 'read' }).verifierMode);
@@ -87,14 +88,18 @@ export function RenderWorkspaceShell() {
   };
   const handleSendPrompt = async (overridePrompt?: string, sessionOverride?: AgentSession) => {
     const targetSession = sessionOverride ?? activeSession;
-    const text = (overridePrompt ?? prompt).trim();
+    const hasAttachedImage = targetSession.documents.some((d) => d.mimeType.startsWith('image/'));
+    const fallbackImgPrompt = hasAttachedImage
+      ? (jsonOutputMode ? 'Extract structured JSON from the attached image.' : 'Recognize everything in the attached image and transcribe any visible text.')
+      : '';
+    const text = (overridePrompt ?? prompt).trim() || fallbackImgPrompt;
     if (!text || isStreaming) return;
     setErrorMessage(null);
     if (!overridePrompt) setPrompt('');
     setIsStreaming(true);
     try {
       const turnRes = await dispatchWorkspacePrompt({
-        engineMode, session: targetSession, text, webSearchEnabled, customTools, episodicExamples,
+        engineMode, session: targetSession, text, webSearchEnabled, jsonOutputMode, customTools, episodicExamples,
         verifierMode, maxVerificationRetries, modelState, weatherLocation: integrations.weatherLocation,
         loadModel, localGenerateText: generateText, abortRef,
         getAccessToken: integrations.googleAuth.getAccessToken,
@@ -141,7 +146,7 @@ export function RenderWorkspaceShell() {
         <RenderWorkspaceMain
           activeTab={activeTab} activeSession={activeSession} errorMessage={errorMessage}
           customTools={customTools} virtualFiles={virtualFiles} runtimeState={runtimeState}
-          prompt={prompt} webSearchEnabled={webSearchEnabled} isStreaming={isStreaming}
+          prompt={prompt} webSearchEnabled={webSearchEnabled} jsonOutputMode={jsonOutputMode} isStreaming={isStreaming}
           engineMode={engineMode} routerStatus={routerStatus} vaultStats={vaultStats}
           presets={presets} modelState={modelState} verifierMode={verifierMode}
           verifierStatus={verifierStatus} maxVerificationRetries={maxVerificationRetries}
@@ -168,7 +173,7 @@ export function RenderWorkspaceShell() {
           onChangeMaxRetries={(retries) => { const c = Math.min(10, Math.max(1, retries)); setMaxVerificationRetries(c); manageLocalAccountPrefs({ mode: 'writeMaxRetries', retries: c }); }}
           onClearEpisodicMemory={() => { setEpisodicExamples([]); supabase.clearMemoriesInCloud(); }}
           onChangeTheme={setThemePreference} onRefreshBackendStatus={async () => { await Promise.all([refreshBackendStatus(), supabase.refreshStatus()]); }}
-          onPromptChange={setPrompt} onToggleWebSearch={() => setWebSearchEnabled((v) => !v)}
+          onPromptChange={setPrompt} onToggleWebSearch={() => setWebSearchEnabled((v) => !v)} onToggleJsonOutput={() => setJsonOutputMode((v) => !v)}
           onSendPrompt={(override) => { void handleSendPrompt(override); }}
           onStopStreaming={() => { abortRef.current?.abort(); if (engineMode !== 'router' || !isOnline) abortGeneration(); }}
           onEditPrompt={(msgId) => { const r = sliceSessionForEdit(activeSession, msgId); if (r.restoredText !== null) { mutateActiveSession(() => r.nextSession); setPrompt(r.restoredText); } }}

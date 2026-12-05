@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { composeVerificationOutcome } from '../composeVerificationOutcome/composeVerificationOutcome.ts';
+import { loadLilyAiProfile } from '../lilyAiProfileStore/lilyAiProfileStore.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import type { VerifierComposeRequest } from '../serverTypes/serverTypes.ts';
 
@@ -16,6 +17,7 @@ export async function handleVerifierComposeRequest(req: Request, res: Response):
     return;
   }
 
+  const lilyAiOverrides = await loadLilyAiProfile(user.uid);
   const payload: VerifierComposeRequest = {
     prompt,
     finalDraft,
@@ -25,6 +27,7 @@ export async function handleVerifierComposeRequest(req: Request, res: Response):
     maxAttempts: Math.min(10, Math.max(1, Number(body.maxAttempts ?? 10) || 10)),
     issues: Array.isArray(body.issues) ? body.issues.map(String) : [],
     preferredProvider: body.preferredProvider ?? 'auto',
+    lilyAiOverrides,
   };
 
   try {

@@ -1,5 +1,8 @@
+import type { LilyAiChannel, LilyAiProfileOverrides } from '../../LilyAi/lilyAiTypes.ts';
+import { composeLilyAiSystemPrompt } from '../../LilyAi/promptBuilder.ts';
 import { declareAgentTools } from '../declareAgentTools/declareAgentTools.ts';
-import type { ServerAttachedDocument, ServerChatMessage } from '../serverTypes/serverTypes.ts';
+import { buildImageJsonSystemContract, hasImageAttachment, resolveResponseFormat } from '../imageJson/imageJsonHelpers.ts';
+import type { AgentResponseFormat, ServerAttachedDocument, ServerChatMessage } from '../serverTypes/serverTypes.ts';
 
 function toLowerSchema(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(toLowerSchema);
@@ -44,47 +47,54 @@ export function buildRouterMessages(
   documents: ServerAttachedDocument[],
   webSearchEnabled: boolean,
   memoryContext?: string,
-  mcpToolNames: string[] = []
+  mcpToolNames: string[] = [],
+  responseFormat: AgentResponseFormat = 'text',
+  opts?: { channel?: LilyAiChannel; botUsername?: string; overrides?: LilyAiProfileOverrides }
 ): Array<Record<string, unknown>> {
-  const mcpHint = mcpToolNames.length > 0
-    ? `External MCP tools are active (${mcpToolNames.slice(0, 16).join(', ')}). Use mcp__*__web_search (or webSearch) for live web queries; use mcp__*__find_tools and mcp__*__use_tool for hidden read-only tools (web_extract, web_map, memory_search, repo reads); use mcp__*__use_write_tool or mutating mcp__* tools only when changes are requested.`
-    : '';
+  const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const effectiveFormat = resolveResponseFormat(lastUserMsg, documents, responseFormat);
+  const corePrompt = composeLilyAiSystemPrompt({
+    channel: opts?.channel ?? 'web',
+    engine: 'router',
+    webSearchEnabled,
+    responseFormat: effectiveFormat,
+    hasImage: hasImageAttachment(documents),
+    mcpToolNames,
+    botUsername: opts?.botUsername,
+    userRequest: lastUserMsg,
+    memoryContext,
+    overrides: opts?.overrides,
+  });
   const systemText = [
-    'You are Lilygpt (Specialist Router Engine), a calm, precise assistant.',
-    webSearchEnabled
-      ? 'Web search is enabled. Use webSearch or an active MCP web_search tool for current facts and cite source URLs.'
-      : 'Use attached documents, active MCP tools, and Workspace tools accurately.',
-    mcpHint,
-    'Use gmail_scan, gmail_read, drive_list, drive_read_backup, drive_search, drive_read_file, calendar_list, tasks_list, telegram_status, and fetch_webpage for read-only lookups; ' +
-      'propose gmail_send, gmail_reply, gmail_draft, gmail_archive, gmail_trash, gmail_delete_trash, calendar_create, calendar_update, tasks_create, tasks_complete, telegram_send, drive_backup, and drive_delete for user approval. ' +
-      'For deleting mail older than 30 days without mentioning Trash, scan category "old30d" and immediately propose gmail_trash (passing query "older_than:30d -in:trash" and/or messageIds). ' +
-      'When Trash is mentioned, scan category "oldTrash" (default in:trash older_than:30d) and immediately propose gmail_delete_trash. ' +
-      'Show up to 10 detailed highlights (Subject, From, Date, Snippet) plus the exact total matched count without truncating before tool calls.',
-    memoryContext?.trim() ? `\n\nRelevant persistent memory & standing rules:\n${memoryContext.trim().slice(0, 2800)}` : '',
-  ].filter(Boolean).join(' ');
+    corePrompt,
+    effectiveFormat === 'json' ? buildImageJsonSystemContract(lastUserMsg) : '',
+  ].filter(Boolean).join('\n\n');
 
   const out: Array<Record<string, unknown>> = [{ role: 'system', content: systemText }];
-
-  if (documents.length > 0) {
-    const parts: Array<Record<string, unknown>> = [];
-    for (const doc of documents) {
-      if (doc.textContent) {
-        parts.push({ type: 'text', text: `Document "${doc.name}":\n${doc.textContent.slice(0, 40000)}` });
-      } else if (doc.base64Data && doc.mimeType.startsWith('image/')) {
-        parts.push({ type: 'text', text: `Image "${doc.name}":` });
-        parts.push({ type: 'image_url', image_url: { url: `data:${doc.mimeType};base64,${doc.base64Data}` } });
-      } else if (doc.base64Data) {
-        parts.push({
-          type: 'file',
-          file: { filename: doc.name, file_data: `data:${doc.mimeType || 'application/pdf'};base64,${doc.base64Data}` },
-        });
-      }
+  const docParts: Array<Record<string, unknown>> = [];
+  for (const doc of documents) {
+    if (doc.textContent) {
+      docParts.push({ type: 'text', text: `Document "${doc.name}":\n${doc.textContent.slice(0, 40000)}` });
+    } else if (doc.base64Data && doc.mimeType.startsWith('image/')) {
+      docParts.push({ type: 'text', text: `Image "${doc.name}":` });
+      docParts.push({ type: 'image_url', image_url: { url: `data:${doc.mimeType};base64,${doc.base64Data}` } });
+    } else if (doc.base64Data) {
+      docParts.push({
+        type: 'file',
+        file: { filename: doc.name, file_data: `data:${doc.mimeType || 'application/pdf'};base64,${doc.base64Data}` },
+      });
     }
-    if (parts.length > 0) out.push({ role: 'user', content: parts });
   }
 
-  for (const m of messages) {
-    if (m.content.trim()) out.push({ role: m.role, content: m.content });
-  }
+  const validMessages = messages.filter((m) => m.content.trim());
+  const lastUserIdx = validMessages.map((m) => m.role).lastIndexOf('user');
+  if (docParts.length > 0 && lastUserIdx < 0) out.push({ role: 'user', content: docParts });
+  validMessages.forEach((m, idx) => {
+    if (docParts.length > 0 && idx === lastUserIdx) {
+      out.push({ role: 'user', content: [...docParts, { type: 'text', text: m.content }] });
+    } else {
+      out.push({ role: m.role, content: m.content });
+    }
+  });
   return out;
 }

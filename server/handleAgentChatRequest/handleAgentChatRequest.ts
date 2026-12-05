@@ -1,9 +1,11 @@
 import type { Request, Response } from 'express';
+import { loadLilyAiProfile } from '../lilyAiProfileStore/lilyAiProfileStore.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import { requireFirebaseUser } from '../requireFirebaseUser/requireFirebaseUser.ts';
 import { runAgentTurn } from '../runAgentTurn/runAgentTurn.ts';
 import { runRouterAgentTurn } from '../runRouterAgentTurn/runRouterAgentTurn.ts';
 import type {
+  AgentResponseFormat,
   ServerAttachedDocument,
   ServerChatMessage,
   SpecialistProviderMode,
@@ -34,6 +36,7 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
     messages?: ServerChatMessage[];
     documents?: ServerAttachedDocument[];
     webSearchEnabled?: boolean;
+    responseFormat?: AgentResponseFormat;
     preferredProvider?: SpecialistProviderMode;
     memoryContext?: string;
   };
@@ -54,9 +57,11 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
 
   const documents = Array.isArray(body.documents) ? body.documents : [];
   const webSearchEnabled = body.webSearchEnabled !== false;
+  const responseFormat: AgentResponseFormat = body.responseFormat === 'json' ? 'json' : 'text';
   const preferredProvider = body.preferredProvider ?? 'auto';
   const memoryContext = typeof body.memoryContext === 'string' ? body.memoryContext : undefined;
   const plan = planProviders(preferredProvider);
+  const lilyAiOverrides = await loadLilyAiProfile(user.uid);
 
   const authHeader = req.headers.authorization;
   const googleAccessToken =
@@ -92,6 +97,9 @@ export async function handleAgentChatRequest(req: Request, res: Response): Promi
           messages,
           documents,
           webSearchEnabled,
+          responseFormat,
+          channel: 'web',
+          lilyAiOverrides,
           memoryContext,
           userId: user.uid,
           googleAccessToken,

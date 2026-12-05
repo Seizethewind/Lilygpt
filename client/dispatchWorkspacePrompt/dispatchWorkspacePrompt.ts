@@ -16,6 +16,7 @@ export async function dispatchWorkspacePrompt(params: {
   session: AgentSession;
   text: string;
   webSearchEnabled: boolean;
+  jsonOutputMode?: boolean;
   customTools: CustomTool[];
   episodicExamples: EpisodicExample[];
   verifierMode: VerifierProviderMode;
@@ -51,7 +52,9 @@ export async function dispatchWorkspacePrompt(params: {
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
 
   try {
-    if (isSlashCommandInput(params.text)) {
+    const jsonCmdMatch = params.text.trim().match(/^\/json(?:\s+([\s\S]*))?$/i);
+    const hasImages = params.session.documents.some((d) => d.mimeType.startsWith('image/'));
+    if (isSlashCommandInput(params.text) && !jsonCmdMatch) {
       const slashRes = await executeSlashCommand({
         rawText: params.text, weatherLocation: params.weatherLocation,
         getAccessToken: params.getAccessToken, invalidateToken: params.invalidateToken,
@@ -61,10 +64,18 @@ export async function dispatchWorkspacePrompt(params: {
       return slashRes;
     }
 
-    const recalled = await prepareTurnMemoryContext(params.text, params.episodicExamples);
+    const effectiveText = jsonCmdMatch
+      ? (jsonCmdMatch[1] ?? '').trim() || 'Extract structured JSON from the attached image.'
+      : params.text;
+    const wantsJson =
+      Boolean(params.jsonOutputMode) ||
+      Boolean(jsonCmdMatch) ||
+      (hasImages && /\b(to\s+json|image\s*to\s*json|extract\s+(?:as\s+)?json|convert\s+(?:to\s+)?json|return\s+json)\b/i.test(effectiveText));
+
+    const recalled = await prepareTurnMemoryContext(effectiveText, params.episodicExamples);
     const routing = shouldRouteToSpecialist({
       documents: params.session.documents, webSearchEnabled: params.webSearchEnabled,
-      promptText: params.text, engineMode: params.engineMode, recentMessages: params.session.messages, isOnline,
+      promptText: effectiveText, engineMode: params.engineMode, recentMessages: params.session.messages, isOnline,
     });
     if (routing.useSpecialist) {
       params.abortRef.current?.abort();
@@ -97,12 +108,12 @@ export async function dispatchWorkspacePrompt(params: {
 
       const historyForRequest = [
         ...params.session.messages.map((m) => ({ role: m.role, content: m.content })),
-        { role: 'user' as const, content: params.text },
+        { role: 'user' as const, content: effectiveText },
       ];
 
       trackedUpdate((s) => ({
         ...s,
-        title: s.messages.length === 0 ? params.text.slice(0, 42) : s.title,
+        title: s.messages.length === 0 ? effectiveText.slice(0, 42) : s.title,
         updatedAt: now,
         messages: [...s.messages, userMsg, assistantMsg],
       }));
@@ -112,6 +123,7 @@ export async function dispatchWorkspacePrompt(params: {
         messages: historyForRequest,
         documents: params.session.documents,
         webSearchEnabled: params.webSearchEnabled,
+        responseFormat: wantsJson ? 'json' : 'text',
         preferredProvider: params.verifierMode,
         memoryContext: recalled.memoryContextText,
         googleAccessToken: params.getAccessToken(),

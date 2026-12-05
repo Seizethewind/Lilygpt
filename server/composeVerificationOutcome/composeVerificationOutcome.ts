@@ -1,3 +1,4 @@
+import { buildLilyAiVerifierComposePrompt } from '../../LilyAi/selfCheck.ts';
 import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
 import { executeWithGeminiKeyRing } from '../executeWithGeminiKeyRing/executeWithGeminiKeyRing.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
@@ -29,10 +30,6 @@ function buildFallbackMessage(req: VerifierComposeRequest): string {
 }
 
 function buildComposePrompt(req: VerifierComposeRequest): string {
-  const statusLine = req.succeeded
-    ? `Verification SUCCEEDED on attempt ${req.attemptsUsed} of ${req.maxAttempts}.`
-    : `Verification FAILED after ${req.attemptsUsed} of ${req.maxAttempts} attempts.`;
-
   const traceBlock = (req.toolTrace ?? [])
     .map((step, i) =>
       step.rawOutput
@@ -40,18 +37,10 @@ function buildComposePrompt(req: VerifierComposeRequest): string {
         : `${i + 1}. [${step.status}] ${step.label}: ${step.detail}`
     )
     .join('\n\n');
-
-  return [
-    'You are Lilygpt reporting the outcome of a fact-checked task to the user.',
-    statusLine,
-    `Original User Request:\n${req.prompt}`,
-    traceBlock ? `Executed Tool Trace & Raw Output JSON:\n${traceBlock}` : '',
-    `Model Output:\n${req.finalDraft}`,
-    req.issues.length > 0 ? `Verifier Findings:\n- ${req.issues.join('\n- ')}` : 'Verifier Findings: None',
-    req.succeeded
-      ? 'Compose the clean, accurate final Markdown answer directly for the user using only verified details from the Model Output and Executed Tool Trace & Raw Output JSON. Preserve real email previews/counts without robotic boilerplate.'
-      : 'Compose a clear, honest Markdown message informing the user that verification FAILED after max retries, explain the unresolved issues clearly, and share any verified tool results (e.g. exact counts and real email previews from Tool Output JSON) or safe next step.',
-  ].filter(Boolean).join('\n\n');
+  return buildLilyAiVerifierComposePrompt({
+    succeeded: req.succeeded, attemptsUsed: req.attemptsUsed, maxAttempts: req.maxAttempts,
+    prompt: req.prompt, traceBlock, finalDraft: req.finalDraft, issues: req.issues, overrides: req.lilyAiOverrides,
+  });
 }
 
 async function composeViaRouter(req: VerifierComposeRequest): Promise<VerifierComposeResponse> {
