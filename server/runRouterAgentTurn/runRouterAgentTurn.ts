@@ -1,7 +1,8 @@
-import { buildRouterEndpoint } from '../buildRouterEndpoint/buildRouterEndpoint.ts';
 import { buildRouterMessages, buildRouterTools } from '../buildRouterChatPayload/buildRouterChatPayload.ts';
 import { dispatchSpecialistToolCall } from '../dispatchSpecialistToolCall/dispatchSpecialistToolCall.ts';
+import { fetchRouterStreamTurn } from '../fetchRouterStreamTurn/fetchRouterStreamTurn.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
+import { loadActiveMcpRegistry } from '../mcpAgentBridge/mcpAgentBridge.ts';
 import type {
   ServerAttachedDocument,
   ServerChatMessage,
@@ -9,60 +10,6 @@ import type {
   ServerTraceEvent,
   ServerWorkspaceProposal,
 } from '../serverTypes/serverTypes.ts';
-
-const DEFAULT_ROUTER_MODEL = 'gpt-4o-mini';
-
-interface RouterCompletionResponse {
-  choices?: Array<{
-    message?: {
-      content?: string;
-      tool_calls?: Array<{ id: string; function?: { name?: string; arguments?: string } }>;
-    };
-  }>;
-}
-
-async function fetchRouterTurn(params: {
-  messages: Array<Record<string, unknown>>;
-  tools: unknown[];
-  signal: AbortSignal;
-}): Promise<{ data: RouterCompletionResponse; model: string }> {
-  const { attempts } = manageProviderPools({ mode: 'acquire', provider: 'router' });
-  if (attempts.length === 0) {
-    throw new Error('No Router entries configured. Add one in Settings > Server Env.');
-  }
-
-  let lastErr = 'All Router entries failed.';
-  for (let i = 0; i < attempts.length; i++) {
-    const attempt = attempts[i];
-    const { entry } = attempt;
-    const model = entry.model || DEFAULT_ROUTER_MODEL;
-
-    let res: Response;
-    try {
-      res = await fetch(buildRouterEndpoint(entry.url ?? ''), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.apiKey}` },
-        signal: params.signal,
-        body: JSON.stringify({ model, messages: params.messages, tools: params.tools }),
-      });
-    } catch (err) {
-      if (params.signal.aborted) throw err;
-      lastErr = `Router "${entry.label}" failed: ${err instanceof Error ? err.message : 'request error'}.`;
-      if (i + 1 >= attempts.length) throw new Error(lastErr);
-      continue;
-    }
-
-    if (res.ok) {
-      manageProviderPools({ mode: 'commit', provider: 'router', usedIndex: attempt.index });
-      return { data: (await res.json()) as RouterCompletionResponse, model };
-    }
-    lastErr = `Router "${entry.label}" returned HTTP ${res.status}.`;
-    if (![401, 403, 408, 429, 500, 502, 503, 504].includes(res.status) || i + 1 >= attempts.length) {
-      throw new Error(lastErr);
-    }
-  }
-  throw new Error(lastErr);
-}
 
 export async function runRouterAgentTurn(params: {
   messages: ServerChatMessage[];
@@ -81,7 +28,11 @@ export async function runRouterAgentTurn(params: {
   }
 
   const workingMessages = buildRouterMessages(params.messages, params.documents, params.webSearchEnabled, params.memoryContext);
-  const tools = buildRouterTools(params.webSearchEnabled);
+  const mcpRegistry = await loadActiveMcpRegistry();
+  for (const warn of mcpRegistry.warnings) {
+    params.onTrace({ id: `mcp-warn-${Date.now()}`, type: 'error', label: 'MCP Discovery', detail: warn, status: 'error' });
+  }
+  const tools = buildRouterTools(params.webSearchEnabled, mcpRegistry.routerTools);
   const sourcesMap = new Map<string, ServerGroundingSource>();
   const previewCache = new Map<string, Record<string, unknown>>();
 
@@ -97,13 +48,12 @@ export async function runRouterAgentTurn(params: {
       status: 'running',
     });
 
-    const { data: responseData, model } = await fetchRouterTurn({
+    const { content: assistantContent, toolCalls, model } = await fetchRouterStreamTurn({
       messages: workingMessages,
       tools,
       signal: params.signal,
+      onDelta: params.onDelta,
     });
-    const assistantMsg = responseData.choices?.[0]?.message;
-    const toolCalls = assistantMsg?.tool_calls ?? [];
 
     params.onTrace({
       id: thinkId,
@@ -114,12 +64,11 @@ export async function runRouterAgentTurn(params: {
       durationMs: Date.now() - stepStart,
     });
 
-    if (assistantMsg?.content) params.onDelta(assistantMsg.content);
     if (toolCalls.length === 0) break;
 
     workingMessages.push({
       role: 'assistant',
-      content: assistantMsg?.content ?? '',
+      content: assistantContent,
       tool_calls: toolCalls,
     });
 
@@ -142,6 +91,7 @@ export async function runRouterAgentTurn(params: {
           documents: params.documents,
           googleAccessToken: params.googleAccessToken,
           previewCache,
+          mcpRegistry,
           onProposal: params.onProposal,
           onSources: (found) => {
             for (const s of found) sourcesMap.set(s.url, s);

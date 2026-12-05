@@ -8,6 +8,8 @@ import type {
   TurnRecordPayload,
 } from '../historyTypes/historyTypes.ts';
 
+let memoryConfiguredState: boolean | null = null;
+
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok) {
@@ -23,7 +25,9 @@ export async function fetchHistoryStatus(): Promise<{
 }> {
   const headers = await buildFirebaseAuthHeaders();
   const res = await fetch('/api/history/status', { headers });
-  return parseJsonOrThrow(res);
+  const data = await parseJsonOrThrow<{ configured: boolean; counts: HistoryCounts | null; error?: string }>(res);
+  memoryConfiguredState = Boolean(data.configured);
+  return data;
 }
 
 export async function syncCloudWorkspace(payload: SyncWorkspacePayload): Promise<{
@@ -38,7 +42,14 @@ export async function syncCloudWorkspace(payload: SyncWorkspacePayload): Promise
     headers,
     body: JSON.stringify(payload),
   });
-  return parseJsonOrThrow(res);
+  const data = await parseJsonOrThrow<{
+    configured: boolean;
+    syncedSessions: number;
+    syncedMemories: number;
+    sessions: AgentSession[];
+  }>(res);
+  memoryConfiguredState = Boolean(data.configured);
+  return data;
 }
 
 export async function renameCloudSession(id: string, title: string): Promise<void> {
@@ -93,8 +104,11 @@ export async function recallPersistentMemory(
   query: string,
   limit = 6
 ): Promise<{ configured: boolean; items: RecalledMemoryItem[] }> {
+  if (memoryConfiguredState === false) {
+    return { configured: false, items: [] };
+  }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
+  const timer = setTimeout(() => controller.abort(), 1200);
   try {
     const headers = { 'Content-Type': 'application/json', ...(await buildFirebaseAuthHeaders()) };
     const res = await fetch('/api/memory/recall', {
@@ -104,7 +118,9 @@ export async function recallPersistentMemory(
       body: JSON.stringify({ query, limit }),
     });
     if (!res.ok) return { configured: false, items: [] };
-    return (await res.json()) as { configured: boolean; items: RecalledMemoryItem[] };
+    const data = (await res.json()) as { configured: boolean; items: RecalledMemoryItem[] };
+    memoryConfiguredState = Boolean(data.configured);
+    return data;
   } catch {
     return { configured: false, items: [] };
   } finally {

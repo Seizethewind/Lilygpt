@@ -23,8 +23,9 @@ export async function saveProviderEntry(input: ProviderEntryInput): Promise<void
   const label = input.label.trim().slice(0, 40);
   if (!label) throw new Error('Label is required.');
 
-  const apiKey = (input.apiKey ?? '').trim() || existing?.apiKey || '';
-  if (!apiKey) throw new Error('API key is required.');
+  const rawKey = (input.apiKey ?? '').trim();
+  const apiKey = rawKey || existing?.apiKey || '';
+  if (provider !== 'mcp' && !apiKey) throw new Error('API key is required.');
   if (apiKey.length > MAX_FIELD_LENGTH) throw new Error('API key is too long.');
 
   let url: string | undefined;

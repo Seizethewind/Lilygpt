@@ -61,7 +61,7 @@ export function RenderAccountSettings(props: {
             </div>
             <div className="flex items-center justify-between gap-3 pt-3">
               <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                Alerts (Complete / Failed / Notice)
+                Gmail Alerts (Complete / Failed / Notice)
               </span>
               <button
                 type="button"

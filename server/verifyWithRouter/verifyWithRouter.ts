@@ -32,8 +32,12 @@ export async function verifyWithRouter(
     .join('\n\n');
 
   const traceSummary = payload.toolTrace
-    .map((step, i) => `${i + 1}. [${step.status}] ${step.label}: ${step.detail}`)
-    .join('\n');
+    .map((step, i) =>
+      step.rawOutput
+        ? `${i + 1}. [${step.status}] ${step.label}: ${step.detail}\nTool Output JSON:\n${step.rawOutput.slice(0, 24000)}`
+        : `${i + 1}. [${step.status}] ${step.label}: ${step.detail}`
+    )
+    .join('\n\n');
 
   let lastError = 'All Router entries failed.';
   for (let i = 0; i < attempts.length; i++) {

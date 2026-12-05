@@ -1,13 +1,17 @@
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
 import { handleHistoryRecordsRequest } from '../handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts';
 import { handleHistorySyncRequest } from '../handleHistorySyncRequest/handleHistorySyncRequest.ts';
+import { handleMcpProxyRequest } from '../handleMcpProxyRequest/handleMcpProxyRequest.ts';
+import { handleMcpServerRequest } from '../handleMcpServerRequest/handleMcpServerRequest.ts';
 import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMemoryRecallRequest.ts';
 import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
 import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
+import { handleTelegramNotificationRequest } from '../handleTelegramNotificationRequest/handleTelegramNotificationRequest.ts';
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
 import { handleVerifierStatusRequest } from '../handleVerifierStatusRequest/handleVerifierStatusRequest.ts';
+import { handleWeatherForecastRequest } from '../handleWeatherForecastRequest/handleWeatherForecastRequest.ts';
 import { manageProviderPools } from '../manageProviderPools/manageProviderPools.ts';
 import type { KvNamespaceLike } from '../providerPoolTypes/providerPoolTypes.ts';
 import { runExpressHandlerInWorker } from '../runExpressHandlerInWorker/runExpressHandlerInWorker.ts';
@@ -41,12 +45,23 @@ export default {
     const { pathname } = new URL(request.url);
     const method = request.method.toUpperCase();
 
+    if (pathname === '/mcp') {
+      return runExpressHandlerInWorker(request, handleMcpServerRequest);
+    }
+
     if (pathname === '/api/health' && method === 'GET') {
       return Response.json({ status: 'ok', runtime: 'cloudflare-worker' });
     }
 
     if (pathname.startsWith('/api/')) {
       await syncProviderPools();
+    }
+
+    const mcpProxyMatch = pathname.match(/^\/api\/mcp\/([^/]+)$/);
+    if (mcpProxyMatch && (method === 'GET' || method === 'POST' || method === 'DELETE')) {
+      return runExpressHandlerInWorker(request, handleMcpProxyRequest, {
+        action: decodeURIComponent(mcpProxyMatch[1]),
+      });
     }
 
     if (pathname === '/api/env' && (method === 'GET' || method === 'POST')) {
@@ -108,6 +123,21 @@ export default {
 
     if ((pathname === '/api/memory/recall' && method === 'POST') || (pathname === '/api/memory/store' && method === 'POST') || (pathname === '/api/memory' && method === 'DELETE')) {
       return runExpressHandlerInWorker(request, handleMemoryRecallRequest);
+    }
+
+    if (pathname === '/api/notifications/telegram' && method === 'DELETE') {
+      return runExpressHandlerInWorker(request, handleTelegramNotificationRequest, { action: 'disconnect' });
+    }
+
+    const telegramActionMatch = pathname.match(/^\/api\/notifications\/telegram\/([^/]+)$/);
+    if (telegramActionMatch && (method === 'GET' || method === 'POST')) {
+      return runExpressHandlerInWorker(request, handleTelegramNotificationRequest, {
+        action: decodeURIComponent(telegramActionMatch[1]),
+      });
+    }
+
+    if (pathname === '/api/weather/forecast' && method === 'POST') {
+      return runExpressHandlerInWorker(request, handleWeatherForecastRequest);
     }
 
     if (pathname.startsWith('/api/')) {

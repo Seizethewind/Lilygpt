@@ -30,11 +30,17 @@ export async function upsertSessionsBatch(userId: string, sessions: IncomingSync
 
   const sessionRows = valid.map((s) => {
     const lastRouted = [...(s.messages ?? [])].reverse().find((m) => m.routedVia)?.routedVia ?? null;
+    const msgCount =
+      typeof s.totalMessageCount === 'number'
+        ? Math.max(s.totalMessageCount, Array.isArray(s.messages) ? s.messages.length : 0)
+        : Array.isArray(s.messages)
+          ? s.messages.length
+          : 0;
     return {
       id: s.id,
       user_id: userId,
       title: (s.title || 'New session').slice(0, 140),
-      message_count: Array.isArray(s.messages) ? s.messages.length : 0,
+      message_count: msgCount,
       last_routed_via: lastRouted,
       created_at: s.createdAt || new Date().toISOString(),
       updated_at: s.updatedAt || new Date().toISOString(),
@@ -58,7 +64,15 @@ export async function upsertSessionsBatch(userId: string, sessions: IncomingSync
       local_draft: m.localDraft ? m.localDraft.slice(0, 12000) : null,
       routed_via: m.routedVia ?? null,
       routing_reason: m.routingReason ?? null,
-      trace_steps: Array.isArray(m.traceSteps) ? m.traceSteps.slice(-24) : [],
+      trace_steps: Array.isArray(m.traceSteps)
+        ? m.traceSteps.slice(-24).map((step) => {
+            if (step && typeof step === 'object') {
+              const { rawOutput: _raw, ...rest } = step as Record<string, unknown>;
+              return rest;
+            }
+            return step;
+          })
+        : [],
       sources: Array.isArray(m.sources) ? m.sources.slice(0, 30) : [],
       verification_verdict: m.verificationReport?.verdict ?? null,
       attempts_used: m.verificationReport?.attemptsUsed ?? null,

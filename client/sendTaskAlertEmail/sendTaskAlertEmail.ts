@@ -8,11 +8,35 @@ export async function sendTaskAlertEmail(params: {
   kind: 'Complete' | 'Failed' | 'Notice';
   title: string;
   detail: string;
+  bullets?: string[];
 }): Promise<{ sent: boolean }> {
   const token = params.getAccessToken();
   if (!params.account.alertsEnabled || !params.account.userEmail || !token) {
     return { sent: false };
   }
+
+  const intro =
+    params.kind === 'Failed'
+      ? "Hi! Lilygpt ran into an issue while handling your task. Here's what happened:"
+      : params.kind === 'Notice'
+        ? "Hi! Here's a quick heads-up from Lilygpt:"
+        : "Hi! Here's a quick update on what Lilygpt just finished for you:";
+
+  const bulletLines = (params.bullets ?? [])
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => `• ${item}`);
+
+  const bodySections = [
+    intro,
+    '',
+    params.detail.trim(),
+    ...(bulletLines.length > 0 ? ['', 'Key Details:', ...bulletLines] : []),
+    '',
+    `Status: ${params.kind}`,
+    `Task: ${params.title}`,
+    `Time: ${new Date().toLocaleString()}`,
+  ];
 
   try {
     await runGoogleGmailAction({
@@ -20,13 +44,7 @@ export async function sendTaskAlertEmail(params: {
       token,
       to: params.account.userEmail,
       subject: `[Lilygpt] ${params.kind}: ${params.title.slice(0, 80)}`,
-      body: [
-        `Status: ${params.kind}`,
-        `Task: ${params.title}`,
-        `Time: ${new Date().toLocaleString()}`,
-        '',
-        params.detail,
-      ].join('\n'),
+      body: bodySections.join('\n'),
     });
     return { sent: true };
   } catch (err) {

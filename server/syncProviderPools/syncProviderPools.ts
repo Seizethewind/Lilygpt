@@ -1,7 +1,7 @@
 import { normalizeStoredPools } from '../normalizeStoredPools/normalizeStoredPools.ts';
 import { PROVIDER_POOLS_KEY, providerPoolState } from '../providerPoolState/providerPoolState.ts';
 
-const CACHE_TTL_MS = 15_000;
+const CACHE_TTL_MS = 60_000;
 
 /**
  * Refreshes the in-memory pools from KV. Call once at the start of each API request so every

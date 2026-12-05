@@ -163,9 +163,11 @@ export async function runLocalAgentTurn(params: {
         summary = builtIn.summary;
       }
 
+      const serializedOutput =
+        typeof resultOutput !== 'undefined' ? (JSON.stringify(resultOutput) ?? '').slice(0, 24000) : undefined;
       const resultStep: TraceStep = {
         id: callStepId, type: 'tool_result', label: `Tool · ${toolCall.name}`,
-        detail: summary, status: 'completed', durationMs: Date.now() - callStart,
+        detail: summary, rawOutput: serializedOutput, status: 'completed', durationMs: Date.now() - callStart,
       };
       collectedTrace.push(resultStep);
       params.onUpdateMessage({ traceStep: resultStep });

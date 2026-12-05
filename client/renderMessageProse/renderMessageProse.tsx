@@ -1,6 +1,7 @@
+import { memo } from 'react';
 import { formatInlineProse } from '../formatInlineProse/formatInlineProse.tsx';
 
-export function RenderMessageProse(props: { content: string }) {
+export const RenderMessageProse = memo(function RenderMessageProse(props: { content: string }) {
   const blocks = props.content.split(/```/);
 
   return (
@@ -68,4 +69,4 @@ export function RenderMessageProse(props: { content: string }) {
       })}
     </div>
   );
-}
+});

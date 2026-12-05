@@ -28,6 +28,10 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
   const [episodicExamples, setEpisodicExamples] = useState<EpisodicExample[]>(() => loadEpisodicMemory());
   const [virtualFiles, setVirtualFiles] = useState<VirtualFileEntry[]>([]);
   const vaultHydratedRef = useRef(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestSessionsRef = useRef(sessions);
+  latestSessionsRef.current = sessions;
+  const lastDocsSigRef = useRef<string>('');
   const [vaultStats, setVaultStats] = useState<StorageVaultStats>({
     usedBytes: 0,
     quotaBytes: 0,
@@ -50,11 +54,36 @@ export function useWorkspacePersistence(onStorageError: (message: string) => voi
   });
 
   useEffect(() => {
-    const saved = saveStoredSessions(sessions);
-    if (!saved.ok && saved.error) onStorageError(saved.error);
+    const flushSessions = () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      const saved = saveStoredSessions(latestSessionsRef.current);
+      if (!saved.ok && saved.error) onStorageError(saved.error);
+    };
+    window.addEventListener('pagehide', flushSessions);
+    return () => {
+      window.removeEventListener('pagehide', flushSessions);
+      flushSessions();
+    };
+  }, [onStorageError]);
+
+  useEffect(() => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      const saved = saveStoredSessions(sessions);
+      if (!saved.ok && saved.error) onStorageError(saved.error);
+    }, 600);
+
     if (!vaultHydratedRef.current) return;
     const allDocs = sessions.flatMap((s) => s.documents);
-    runIndexedDbVault({ mode: 'saveDocs', documents: allDocs }).then((res) => setVaultStats(res.stats));
+    const docsSig = allDocs.map((d) => `${d.id}:${d.sizeBytes}:${d.addedAt}`).join('|');
+    if (docsSig !== lastDocsSigRef.current) {
+      lastDocsSigRef.current = docsSig;
+      runIndexedDbVault({ mode: 'saveDocs', documents: allDocs }).then((res) => setVaultStats(res.stats));
+    }
   }, [sessions, onStorageError]);
 
   useEffect(() => {

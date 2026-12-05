@@ -29,8 +29,21 @@ export interface ServerTraceEvent {
 }
 
 export interface ServerWorkspaceProposal {
-  toolName: 'gmail_send' | 'gmail_trash' | 'gmail_delete_trash' | 'drive_backup' | 'drive_delete';
-  targetRuntime: 'gmail-action' | 'drive-action';
+  toolName:
+    | 'gmail_send'
+    | 'gmail_reply'
+    | 'gmail_draft'
+    | 'gmail_archive'
+    | 'gmail_trash'
+    | 'gmail_delete_trash'
+    | 'drive_backup'
+    | 'drive_delete'
+    | 'calendar_create'
+    | 'calendar_update'
+    | 'tasks_create'
+    | 'tasks_complete'
+    | 'mcp_tool_call';
+  targetRuntime: 'gmail-action' | 'drive-action' | 'calendar-action' | 'tasks-action' | 'mcp-action';
   description: string;
   args: Record<string, unknown>;
 }
@@ -38,7 +51,7 @@ export interface ServerWorkspaceProposal {
 export interface VerifierCheckRequest {
   prompt: string;
   localDraft: string;
-  toolTrace: Array<{ label: string; detail: string; status: string }>;
+  toolTrace: Array<{ label: string; detail: string; status: string; rawOutput?: string }>;
   documents: ServerAttachedDocument[];
   preferredProvider?: SpecialistProviderMode;
   attemptNumber?: number;
@@ -59,6 +72,7 @@ export interface VerifierCheckResponse {
 export interface VerifierComposeRequest {
   prompt: string;
   finalDraft: string;
+  toolTrace?: Array<{ label: string; detail: string; status: string; rawOutput?: string }>;
   succeeded: boolean;
   attemptsUsed: number;
   maxAttempts: number;

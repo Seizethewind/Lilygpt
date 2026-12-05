@@ -112,12 +112,17 @@ export async function runVerificationRetryLoop(params: RetryLoopParams): Promise
     });
 
     if (attempt < params.maxAttempts && !params.signal?.aborted) {
+      const scannedGmail = currentTrace.some((t) => /gmail_scan/i.test(t.label));
+      const wantsDelete = /\b(delete|trash|remove|clean\s*up|cleanup|purge)\b/i.test(params.promptText);
       const feedback = [
         `Fact-check failed on attempt ${attempt}/${params.maxAttempts}.`,
         `Issues found: ${report.issues.join('; ') || 'Inaccurate or incomplete response.'}`,
         report.lesson ? `Hint: ${report.lesson}` : '',
+        scannedGmail && wantsDelete
+          ? 'You already scanned Gmail. Call gmail_trash (for active mail) or gmail_delete_trash (if Trash was requested) via <tool_call> immediately using query and matchedIds instead of listing dozens of items in prose.'
+          : '',
         `Your previous draft was:\n${currentDraft}`,
-        'Fix every issue using tools or attached documents and output a clean, accurate response.',
+        'Fix every issue using the existing tool results or tools and output a clean, accurate response.',
       ].filter(Boolean).join('\n');
 
       const retryRes = await runLocalAgentTurn({
@@ -144,7 +149,7 @@ export async function runVerificationRetryLoop(params: RetryLoopParams): Promise
   let finalContent = currentDraft;
   if (!succeeded || hadCorrection) {
     const composed = await requestVerificationCompose({
-      prompt: params.promptText, finalDraft: currentDraft, succeeded, attemptsUsed,
+      prompt: params.promptText, finalDraft: currentDraft, traceSteps: currentTrace, succeeded, attemptsUsed,
       maxAttempts: params.maxAttempts, issues: collectedIssues,
       preferredProvider: params.verifierMode, signal: params.signal,
     });

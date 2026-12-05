@@ -82,6 +82,7 @@ export interface IncomingSyncSession {
   title: string;
   createdAt: string;
   updatedAt: string;
+  totalMessageCount?: number;
   messages: Array<{
     id: string;
     role: 'user' | 'assistant';

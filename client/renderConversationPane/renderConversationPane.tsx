@@ -40,6 +40,8 @@ export function RenderConversationPane(props: {
     editedCode: string
   ) => void;
   onRejectToolProposal: (messageId: string, proposalId: string) => void;
+  onEditPrompt?: (messageId: string, content: string) => void;
+  onRegenerateReply?: (messageId: string) => void;
 }) {
   return (
     <div className="mx-auto flex h-full w-full max-w-3xl min-h-0 flex-col justify-between gap-3">
@@ -80,6 +82,8 @@ export function RenderConversationPane(props: {
                 isStreaming={props.isStreaming && idx === props.session.messages.length - 1}
                 onApproveToolProposal={props.onApproveToolProposal}
                 onRejectToolProposal={props.onRejectToolProposal}
+                onEditPrompt={props.onEditPrompt}
+                onRegenerateReply={props.onRegenerateReply}
               />
             ))}
           </div>

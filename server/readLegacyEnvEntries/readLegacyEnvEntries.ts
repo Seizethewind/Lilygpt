@@ -23,6 +23,13 @@ export function readLegacyEnvEntries(provider: ProviderId): ProviderEntry[] {
 
   if (provider === 'verifier') return [];
 
+  if (provider === 'mcp') {
+    const mcpUrl = process.env.MCP_SERVER_URL?.trim();
+    if (!mcpUrl) return [];
+    const token = process.env.MCP_SERVER_TOKEN?.trim() ?? '';
+    return [{ id: 'env-mcp-1', label: 'env mcp 1', apiKey: token, url: mcpUrl }];
+  }
+
   const url = process.env.VERIFIER_ROUTER_URL?.trim();
   if (!url) return [];
   const model = process.env.VERIFIER_MODEL?.trim() || undefined;

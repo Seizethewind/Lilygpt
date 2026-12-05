@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type {
   AgentSession,
   CustomTool,
@@ -7,10 +7,17 @@ import type {
   WorkspaceBackupBundle,
   WorkspaceConfirmRequest,
 } from '../agentTypes/agentTypes.ts';
+import { dispatchUnifiedNotification } from '../dispatchUnifiedNotification/dispatchUnifiedNotification.ts';
 import { exportWorkspaceBundle } from '../exportWorkspaceBundle/exportWorkspaceBundle.ts';
 import { runGoogleDriveAction } from '../googleDriveService/googleDriveService.ts';
+import { manageLocalAccountPrefs } from '../localAccountPrefs/localAccountPrefs.ts';
+import type {
+  NotificationCategory,
+  NotificationChannelOverride,
+  TelegramNotificationPrefs,
+  WeatherLocationPref,
+} from '../notificationTypes/notificationTypes.ts';
 import { parseWorkspaceBackupFile } from '../parseWorkspaceBackupFile/parseWorkspaceBackupFile.ts';
-import { sendTaskAlertEmail } from '../sendTaskAlertEmail/sendTaskAlertEmail.ts';
 import { useGoogleWorkspaceAuth } from '../useGoogleWorkspaceAuth/useGoogleWorkspaceAuth.ts';
 
 export function useWorkspaceIntegrations(params: {
@@ -28,6 +35,26 @@ export function useWorkspaceIntegrations(params: {
   const googleAuth = useGoogleWorkspaceAuth();
   const [confirmRequest, setConfirmRequest] = useState<WorkspaceConfirmRequest | null>(null);
   const [isSyncingProfile, setIsSyncingProfile] = useState(false);
+  const [telegramPrefs, setTelegramPrefs] = useState<TelegramNotificationPrefs>(
+    () => manageLocalAccountPrefs({ mode: 'read' }).telegramPrefs
+  );
+  const telegramPrefsRef = useRef(telegramPrefs);
+  telegramPrefsRef.current = telegramPrefs;
+
+  const [weatherLocation, setWeatherLocation] = useState<WeatherLocationPref>(
+    () => manageLocalAccountPrefs({ mode: 'read' }).weatherLocation
+  );
+
+  const updateTelegramPrefs = (next: TelegramNotificationPrefs) => {
+    telegramPrefsRef.current = next;
+    setTelegramPrefs(next);
+    manageLocalAccountPrefs({ mode: 'writeTelegramPrefs', prefs: next });
+  };
+
+  const updateWeatherLocation = (next: WeatherLocationPref) => {
+    setWeatherLocation(next);
+    manageLocalAccountPrefs({ mode: 'writeWeatherLocation', location: next });
+  };
 
   const buildBackupBundle = (): WorkspaceBackupBundle => ({
     version: 1,
@@ -116,14 +143,24 @@ export function useWorkspaceIntegrations(params: {
     }
   };
 
-  const notifyTaskStatus = (kind: 'Complete' | 'Failed' | 'Notice', title: string, detail: string): void => {
-    sendTaskAlertEmail({
+  const notifyTaskStatus = (
+    kind: 'Complete' | 'Failed' | 'Notice',
+    title: string,
+    detail: string,
+    bullets?: string[],
+    options?: { category?: NotificationCategory; channelOverride?: NotificationChannelOverride }
+  ): void => {
+    void dispatchUnifiedNotification({
       account: googleAuth.account,
       getAccessToken: googleAuth.getAccessToken,
       invalidateToken: googleAuth.invalidateToken,
+      telegramPrefs: telegramPrefsRef.current,
+      category: options?.category ?? 'task',
       kind,
       title,
       detail,
+      bullets,
+      channelOverride: options?.channelOverride,
     });
   };
 
@@ -132,6 +169,10 @@ export function useWorkspaceIntegrations(params: {
     confirmRequest,
     setConfirmRequest,
     isSyncingProfile,
+    telegramPrefs,
+    weatherLocation,
+    updateTelegramPrefs,
+    updateWeatherLocation,
     handleAuthGateSubmit,
     handleFallbackDobSubmit,
     buildBackupBundle,

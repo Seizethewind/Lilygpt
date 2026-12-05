@@ -1,9 +1,14 @@
 import type { WorkspaceTab } from '../agentTypes/agentTypes.ts';
+import { RenderPWAInstallButton } from '../renderPWAInstallPrompt/renderPWAInstallPrompt.tsx';
 
 export function RenderTopBar(props: {
   activeTab: WorkspaceTab;
   toolCount: number;
   documentCount: number;
+  canInstallPwa: boolean;
+  showIosInstallGuide: boolean;
+  onPromptInstallPwa: () => void;
+  onCloseIosInstallGuide: () => void;
   onSelectTab: (tab: WorkspaceTab) => void;
   onCreateSession: () => void;
   onToggleSidebar: () => void;
@@ -88,7 +93,13 @@ export function RenderTopBar(props: {
         })}
       </nav>
 
-      <div className="flex items-center shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
+        <RenderPWAInstallButton
+          canInstall={props.canInstallPwa}
+          showIosGuide={props.showIosInstallGuide}
+          onPromptInstall={props.onPromptInstallPwa}
+          onCloseIosGuide={props.onCloseIosInstallGuide}
+        />
         <button
           type="button"
           onClick={props.onCreateSession}

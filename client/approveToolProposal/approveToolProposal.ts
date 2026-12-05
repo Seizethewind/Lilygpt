@@ -5,10 +5,13 @@ import type {
   VirtualFileEntry,
   WorkspaceBackupBundle,
 } from '../agentTypes/agentTypes.ts';
+import { buildProposalAlertSummary } from '../buildTaskAlertSummary/buildTaskAlertSummary.ts';
+import { executeExtendedProposal } from '../executeExtendedProposal/executeExtendedProposal.ts';
 import { executeHybridTool } from '../executeHybridTool/executeHybridTool.ts';
 import { runGoogleDriveAction } from '../googleDriveService/googleDriveService.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 import { recordTurnHistory } from '../historyApiService/historyApiService.ts';
+import { executeMcpProposal } from '../mcpClientService/mcpClientService.ts';
 
 async function executeWorkspaceProposal(params: {
   proposal: PendingToolProposal;
@@ -63,6 +66,9 @@ async function executeWorkspaceProposal(params: {
       await runGoogleDriveAction({ mode: 'delete', token, fileId });
       return `[Google Drive Delete]\nDeleted file ID: ${fileId}`;
     }
+
+    const extendedResult = await executeExtendedProposal(params.proposal, token);
+    if (extendedResult !== null) return extendedResult;
   } catch (err) {
     if (err instanceof Error && err.message === 'GOOGLE_TOKEN_EXPIRED') {
       params.invalidateToken();
@@ -84,6 +90,7 @@ export async function approveToolProposal(params: {
   onSaveTool: (tool: CustomTool) => void;
   onVirtualFilesUpdated: (files: VirtualFileEntry[]) => void;
   updateSession: (updater: (session: AgentSession) => AgentSession) => void;
+  onNotifyResult?: (kind: 'Complete' | 'Failed', title: string, detail: string, bullets?: string[]) => void;
 }): Promise<void> {
   const startedAt = Date.now();
   let executionOutput = '';
@@ -91,7 +98,9 @@ export async function approveToolProposal(params: {
   try {
     if (
       params.proposal.targetRuntime === 'gmail-action' ||
-      params.proposal.targetRuntime === 'drive-action'
+      params.proposal.targetRuntime === 'drive-action' ||
+      params.proposal.targetRuntime === 'calendar-action' ||
+      params.proposal.targetRuntime === 'tasks-action'
     ) {
       executionOutput = await executeWorkspaceProposal({
         proposal: params.proposal,
@@ -99,6 +108,8 @@ export async function approveToolProposal(params: {
         invalidateToken: params.invalidateToken,
         buildBackupBundle: params.buildBackupBundle,
       });
+    } else if (params.proposal.targetRuntime === 'mcp-action') {
+      executionOutput = await executeMcpProposal(params.proposal);
     } else {
       const executed = await executeHybridTool({
         name: params.proposal.name,
@@ -159,8 +170,12 @@ export async function approveToolProposal(params: {
         durationMs: Date.now() - startedAt,
       },
     }).catch(() => {});
+    const alert = buildProposalAlertSummary({ proposal: params.proposal, executionOutput });
+    params.onNotifyResult?.('Complete', alert.title, alert.detail, alert.bullets);
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'Tool execution failed.';
+    const failAlert = buildProposalAlertSummary({ proposal: params.proposal, errorMessage: errMsg });
+    params.onNotifyResult?.('Failed', failAlert.title, failAlert.detail, failAlert.bullets);
     recordTurnHistory({
       taskRun: {
         id: `tool-${params.proposal.id}`,

@@ -2,8 +2,9 @@
  * router   - main chat, agent, documents, Gmail and Drive tools (OpenAI-compatible).
  * verifier - router used for fact-check verification; falls back to the main router pool when empty.
  * gemini   - final fallback once every router key has failed.
+ * mcp      - external Model Context Protocol servers (URL + optional Bearer token).
  */
-export type ProviderId = 'router' | 'verifier' | 'gemini';
+export type ProviderId = 'router' | 'verifier' | 'gemini' | 'mcp';
 
 /** One saved credential. Router and Verifier entries also carry a URL and an optional model. */
 export interface ProviderEntry {

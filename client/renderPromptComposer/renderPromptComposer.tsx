@@ -1,6 +1,12 @@
 import { useRef, useState } from 'react';
 import type { AttachedDocument } from '../agentTypes/agentTypes.ts';
 import { formatByteSize } from '../formatByteSize/formatByteSize.ts';
+import {
+  filterSlashCommands,
+  handleSlashComposerKeyDown,
+  RenderSlashCommandMenu,
+} from '../renderSlashCommandMenu/renderSlashCommandMenu.tsx';
+import { useVoiceDictation } from '../useVoiceDictation/useVoiceDictation.ts';
 
 export function RenderPromptComposer(props: {
   prompt: string;
@@ -16,35 +22,43 @@ export function RenderPromptComposer(props: {
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [slashMenuDismissed, setSlashMenuDismissed] = useState(false);
+  const [activeSlashIndex, setActiveSlashIndex] = useState(0);
+  const voice = useVoiceDictation((chunk) => {
+    const base = props.prompt.trimEnd();
+    props.onPromptChange(base ? `${base} ${chunk}` : chunk);
+  });
+  const slashItems = slashMenuDismissed ? [] : filterSlashCommands(props.prompt);
+  const safeSlashIndex = slashItems.length > 0 ? activeSlashIndex % slashItems.length : 0;
+
+  const insertSlashTemplate = (template: string) => {
+    props.onPromptChange(template);
+    setSlashMenuDismissed(true);
+    setActiveSlashIndex(0);
+  };
 
   return (
     <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        setIsDragOver(true);
-      }}
+      onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
       onDragLeave={() => setIsDragOver(false)}
       onDrop={(e) => {
         e.preventDefault();
         setIsDragOver(false);
-        if (e.dataTransfer.files.length > 0) {
-          props.onAttachFiles(e.dataTransfer.files);
-        }
+        if (e.dataTransfer.files.length > 0) props.onAttachFiles(e.dataTransfer.files);
       }}
-      className={`rounded-2xl border p-3 transition-colors focus-within:border-indigo-500 dark:focus-within:border-indigo-400 ${
+      className={`relative rounded-2xl border p-3 transition-colors focus-within:border-indigo-500 dark:focus-within:border-indigo-400 ${
         isDragOver
           ? 'border-indigo-500 bg-indigo-50/60 dark:border-indigo-400 dark:bg-indigo-950/30'
           : 'border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95'
       }`}
     >
+      <RenderSlashCommandMenu items={slashItems} activeIndex={safeSlashIndex} onSelect={insertSlashTemplate} />
       {props.documents.length > 0 && (
         <div className="mb-2.5 flex flex-wrap items-center gap-3 border-b border-slate-100 dark:border-[#252A41] pb-2 text-xs text-slate-600 dark:text-slate-300">
           {props.documents.map((doc) => (
             <div key={doc.id} className="inline-flex items-center gap-1.5">
               <span className="font-medium text-slate-800 dark:text-slate-100">{doc.name}</span>
-              <span className="text-slate-400 dark:text-slate-500 tabular-nums">
-                ({formatByteSize(doc.sizeBytes)})
-              </span>
+              <span className="text-slate-400 dark:text-slate-500 tabular-nums">({formatByteSize(doc.sizeBytes)})</span>
               <button
                 type="button"
                 onClick={() => props.onRemoveDocument(doc.id)}
@@ -60,15 +74,15 @@ export function RenderPromptComposer(props: {
 
       <textarea
         value={props.prompt}
-        onChange={(e) => props.onPromptChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            if (!props.isStreaming && props.prompt.trim()) props.onSubmit();
-          }
-        }}
+        onChange={(e) => { setSlashMenuDismissed(false); setActiveSlashIndex(0); props.onPromptChange(e.target.value); }}
+        onKeyDown={(e) => handleSlashComposerKeyDown({
+          key: e.key, shiftKey: e.shiftKey, prompt: props.prompt, items: slashItems,
+          activeIndex: safeSlashIndex, isStreaming: props.isStreaming,
+          onPreventDefault: () => e.preventDefault(), onChangeIndex: setActiveSlashIndex,
+          onDismiss: () => setSlashMenuDismissed(true), onSelect: insertSlashTemplate, onSubmit: props.onSubmit,
+        })}
         rows={2}
-        placeholder="Message Lilygpt..."
+        placeholder="Message Lilygpt or type / for commands..."
         className="w-full resize-none bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
       />
 
@@ -114,9 +128,31 @@ export function RenderPromptComposer(props: {
             </svg>
             <span>Search</span>
           </button>
+
+          {voice.isSupported && (
+            <button
+              type="button"
+              aria-pressed={voice.isListening}
+              onClick={voice.toggleListening}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                voice.isListening
+                  ? 'border-red-400 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'
+                  : 'border-slate-200 dark:border-[#252A41] bg-white dark:bg-[#11131F] text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#181B2C]'
+              }`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+                <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+                <path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />
+              </svg>
+              <span>{voice.isListening ? 'Listening' : 'Mic'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
+          {voice.voiceError && (
+            <span className="hidden sm:inline text-[11px] text-amber-600 dark:text-amber-400">{voice.voiceError}</span>
+          )}
           {props.isStreaming ? (
             <button
               type="button"

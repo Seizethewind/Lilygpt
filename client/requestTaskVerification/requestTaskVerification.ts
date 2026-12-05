@@ -27,6 +27,7 @@ export async function requestTaskVerification(params: {
         label: s.label,
         detail: s.detail,
         status: s.status,
+        ...(s.rawOutput ? { rawOutput: s.rawOutput } : {}),
       })),
       documents: params.documents,
       preferredProvider: params.preferredProvider,

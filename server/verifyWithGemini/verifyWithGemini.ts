@@ -20,8 +20,12 @@ export async function verifyWithGemini(
     .join('\n\n');
 
   const traceSummary = payload.toolTrace
-    .map((step, i) => `${i + 1}. [${step.status}] ${step.label}: ${step.detail}`)
-    .join('\n');
+    .map((step, i) =>
+      step.rawOutput
+        ? `${i + 1}. [${step.status}] ${step.label}: ${step.detail}\nTool Output JSON:\n${step.rawOutput.slice(0, 24000)}`
+        : `${i + 1}. [${step.status}] ${step.label}: ${step.detail}`
+    )
+    .join('\n\n');
 
   const auditPrompt = [
     `You are the strict anti-hallucination fact-check auditor for Lilygpt (${attemptLabel}).`,

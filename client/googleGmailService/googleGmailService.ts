@@ -1,9 +1,11 @@
 import type { GmailCleanupCategory, GmailMessagePreview } from '../agentTypes/agentTypes.ts';
+import { fetchGmailPreviewsBatch } from '../fetchGmailPreviewsBatch/fetchGmailPreviewsBatch.ts';
 import {
   buildCleanupQuery,
   gmailFetch,
   isTrashScan,
   listGmailMessageIds,
+  listOldestGmailMessageIds,
 } from '../googleGmailQuery/googleGmailQuery.ts';
 
 function toBase64Url(input: string): string {
@@ -24,13 +26,16 @@ function sanitizeHeaderValue(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim();
 }
 
-function getHeader(headers: Array<{ name: string; value: string }>, target: string): string {
-  return headers.find((h) => h.name.toLowerCase() === target.toLowerCase())?.value ?? '';
-}
-
 export async function runGoogleGmailAction(
   op:
-    | { mode: 'scan'; token: string; categories: GmailCleanupCategory[]; customFilter: string; maxIds?: number }
+    | {
+        mode: 'scan';
+        token: string;
+        categories: GmailCleanupCategory[];
+        customFilter: string;
+        maxIds?: number;
+        sort?: 'newest' | 'oldest';
+      }
     | { mode: 'trash'; token: string; messageIds: string[]; query?: string }
     | { mode: 'deletePermanent'; token: string; messageIds: string[]; query?: string }
     | { mode: 'send'; token: string; to: string; subject: string; body: string }
@@ -40,49 +45,35 @@ export async function runGoogleGmailAction(
   trashedCount?: number;
   deletedCount?: number;
   messageId?: string;
+  truncated?: boolean;
 }> {
   if (op.mode === 'scan') {
     const query = buildCleanupQuery(op.categories, op.customFilter);
     const includeSpamTrash = op.categories.includes('spam') || isTrashScan(op.categories, op.customFilter);
-    const matchedIds = await listGmailMessageIds({
-      token: op.token,
-      query,
-      includeSpamTrash,
-      maxIds: op.maxIds ?? 1000,
-    });
+    let matchedIds: string[];
+    let truncated = false;
 
-    const previewIds = matchedIds.slice(0, 40);
-    const previews: GmailMessagePreview[] = [];
-    for (let i = 0; i < previewIds.length; i += 10) {
-      const chunk = previewIds.slice(i, i + 10);
-      const batch = await Promise.all(
-        chunk.map(async (id) => {
-          const msgRes = await gmailFetch(
-            `/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
-            op.token
-          );
-          const msg = (await msgRes.json()) as {
-            id: string;
-            threadId: string;
-            snippet?: string;
-            payload?: { headers?: Array<{ name: string; value: string }> };
-          };
-          const headers = msg.payload?.headers ?? [];
-          return {
-            id: msg.id,
-            threadId: msg.threadId,
-            sender: getHeader(headers, 'From') || 'Unknown sender',
-            subject: getHeader(headers, 'Subject') || '(No subject)',
-            snippet: msg.snippet ?? '',
-            date: getHeader(headers, 'Date'),
-            selected: true,
-          };
-        })
-      );
-      previews.push(...batch);
+    if (op.sort === 'oldest') {
+      const oldest = await listOldestGmailMessageIds({
+        token: op.token,
+        query,
+        includeSpamTrash,
+        maxIds: op.maxIds ?? 20,
+      });
+      matchedIds = oldest.ids;
+      truncated = oldest.truncated;
+    } else {
+      matchedIds = await listGmailMessageIds({
+        token: op.token,
+        query,
+        includeSpamTrash,
+        maxIds: op.maxIds ?? 1000,
+      });
     }
 
-    return { matchedIds, previews };
+    const previewIds = matchedIds.slice(0, 40);
+    const previews = await fetchGmailPreviewsBatch(previewIds, op.token);
+    return { matchedIds, previews, truncated };
   }
 
   if (op.mode === 'trash') {

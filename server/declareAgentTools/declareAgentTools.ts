@@ -1,4 +1,5 @@
 import { FunctionDeclaration, Type } from '@google/genai';
+import { declareExtendedWorkspaceTools } from '../declareExtendedWorkspaceTools/declareExtendedWorkspaceTools.ts';
 
 export function declareAgentTools(): FunctionDeclaration[] {
   return [
@@ -134,5 +135,6 @@ export function declareAgentTools(): FunctionDeclaration[] {
         required: ['fileId'],
       },
     },
+    ...declareExtendedWorkspaceTools(),
   ];
 }

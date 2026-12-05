@@ -1,17 +1,18 @@
 import type { ProviderEntry, ProviderId } from '../providerPoolTypes/providerPoolTypes.ts';
 
-function readEntries(value: unknown): ProviderEntry[] {
+function readEntries(value: unknown, allowEmptyKey = false): ProviderEntry[] {
   if (!Array.isArray(value)) return [];
   const entries: ProviderEntry[] = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
     if (typeof rec.id !== 'string' || typeof rec.label !== 'string') continue;
-    if (typeof rec.apiKey !== 'string' || !rec.apiKey.trim()) continue;
+    const rawKey = typeof rec.apiKey === 'string' ? rec.apiKey : '';
+    if (!allowEmptyKey && !rawKey.trim()) continue;
     entries.push({
       id: rec.id,
       label: rec.label,
-      apiKey: rec.apiKey,
+      apiKey: rawKey,
       url: typeof rec.url === 'string' && rec.url ? rec.url : undefined,
       model: typeof rec.model === 'string' && rec.model ? rec.model : undefined,
     });
@@ -26,5 +27,6 @@ export function normalizeStoredPools(raw: unknown): Record<ProviderId, ProviderE
     router: readEntries(source.router),
     verifier: readEntries(source.verifier),
     gemini: readEntries(source.gemini),
+    mcp: readEntries(source.mcp, true),
   };
 }

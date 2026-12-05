@@ -1,9 +1,35 @@
 import type { PendingToolProposal } from '../agentTypes/agentTypes.ts';
+import { buildWorkspaceProposalData } from '../formatWorkspaceProposalPreview/formatWorkspaceProposalPreview.ts';
+import { listCalendarEvents, listGoogleTasks } from '../googleCalendarTasksService/googleCalendarTasksService.ts';
+import { readDriveFileContent, searchDriveFiles } from '../googleDriveReadService/googleDriveReadService.ts';
 import { runGoogleDriveAction } from '../googleDriveService/googleDriveService.ts';
+import { readGmailMessageOrThread } from '../googleGmailActions/googleGmailActions.ts';
 import { runGoogleGmailAction } from '../googleGmailService/googleGmailService.ts';
 
-const WORKSPACE_READ_TOOLS = new Set(['gmail_scan', 'drive_list', 'drive_read_backup']);
-const WORKSPACE_WRITE_TOOLS = new Set(['gmail_send', 'gmail_trash', 'gmail_delete_trash', 'drive_backup', 'drive_delete']);
+const WORKSPACE_READ_TOOLS = new Set([
+  'gmail_scan',
+  'gmail_read',
+  'drive_list',
+  'drive_read_backup',
+  'drive_search',
+  'drive_read_file',
+  'calendar_list',
+  'tasks_list',
+]);
+const WORKSPACE_WRITE_TOOLS = new Set([
+  'gmail_send',
+  'gmail_reply',
+  'gmail_draft',
+  'gmail_archive',
+  'gmail_trash',
+  'gmail_delete_trash',
+  'drive_backup',
+  'drive_delete',
+  'calendar_create',
+  'calendar_update',
+  'tasks_create',
+  'tasks_complete',
+]);
 
 export function isWorkspaceReadTool(name: string): boolean {
   return WORKSPACE_READ_TOOLS.has(name);
@@ -13,91 +39,8 @@ export function isWorkspaceWriteTool(name: string): boolean {
   return WORKSPACE_WRITE_TOOLS.has(name);
 }
 
-function formatPreviewLines(args: Record<string, unknown>, ids: string[]): string[] {
-  const rawPreviews = Array.isArray(args.previews)
-    ? (args.previews as Array<Record<string, unknown>>)
-    : [];
-  const lines: string[] = [];
-
-  if (typeof args.query === 'string' && args.query.trim()) {
-    lines.push(`Query: ${args.query.trim()}`);
-  }
-  if (typeof args.reason === 'string' && args.reason.trim()) {
-    lines.push(`Reason: ${args.reason.trim()}`);
-  }
-
-  if (rawPreviews.length > 0) {
-    lines.push(`Matched messages (showing ${rawPreviews.length}${typeof args.matchedCount === 'number' ? ` of ${args.matchedCount}` : ''}):`);
-    for (const item of rawPreviews.slice(0, 12)) {
-      const subject = String(item.subject ?? '(No subject)').trim();
-      const sender = String(item.sender ?? item.from ?? 'Unknown sender').trim();
-      const date = String(item.date ?? '').trim();
-      const snippet = String(item.snippet ?? '').trim();
-      lines.push(`• ${subject} — ${sender}${date ? ` (${date})` : ''}`);
-      if (snippet) lines.push(`  ${snippet.slice(0, 140)}`);
-    }
-  } else if (ids.length > 0) {
-    lines.push(`Message IDs (${ids.length}): ${ids.slice(0, 10).join(', ')}${ids.length > 10 ? '...' : ''}`);
-  }
-
-  return lines;
-}
-
-export function buildWorkspaceToolProposal(
-  name: string,
-  args: Record<string, unknown>
-): PendingToolProposal {
-  const isGmail = name.startsWith('gmail_');
-  let description = `Run ${name}`;
-  let previewLines: string[] = [];
-  const ids = Array.isArray(args.messageIds) ? args.messageIds.map(String).filter(Boolean) : [];
-  const totalCount = typeof args.matchedCount === 'number' ? args.matchedCount : ids.length;
-
-  if (name === 'gmail_send') {
-    description = `Send Gmail message to ${String(args.to ?? 'recipient')}`;
-    previewLines = [
-      `To: ${String(args.to ?? '')}`,
-      `Subject: ${String(args.subject ?? '(No subject)')}`,
-      `Body:\n${String(args.body ?? '')}`,
-    ];
-  } else if (name === 'gmail_trash') {
-    description = totalCount > 0 ? `Move ${totalCount} Gmail message(s) to Trash` : 'Move matching Gmail messages to Trash';
-    previewLines = formatPreviewLines(args, ids);
-  } else if (name === 'gmail_delete_trash') {
-    description =
-      totalCount > 0
-        ? `Permanently delete ${totalCount} Gmail Trash message(s) (irreversible)`
-        : 'Permanently delete matching Gmail Trash messages (irreversible)';
-    previewLines = [
-      'Warning: Permanent deletion — messages in Trash cannot be recovered.',
-      ...formatPreviewLines(args, ids),
-    ];
-  } else if (name === 'drive_backup') {
-    description = args.overwriteFileId
-      ? `Overwrite Drive backup (${String(args.overwriteFileId)})`
-      : 'Create new workspace backup in Google Drive Lilygpt folder';
-    previewLines = [
-      args.overwriteFileId ? `Target File ID: ${String(args.overwriteFileId)}` : 'Target: New timestamped JSON backup in /Lilygpt',
-      args.note ? `Note: ${String(args.note)}` : '',
-    ].filter(Boolean);
-  } else if (name === 'drive_delete') {
-    description = `Delete Drive backup ${String(args.fileName ?? args.fileId ?? '')}`.trim();
-    previewLines = [
-      `File ID: ${String(args.fileId ?? '')}`,
-      args.fileName ? `File Name: ${String(args.fileName)}` : '',
-    ].filter(Boolean);
-  }
-
-  return {
-    id: `proposal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    name,
-    description,
-    parametersSchema: JSON.stringify(args),
-    code: previewLines.join('\n'),
-    sampleArgs: args,
-    targetRuntime: isGmail ? 'gmail-action' : 'drive-action',
-    status: 'pending',
-  };
+export function buildWorkspaceToolProposal(name: string, args: Record<string, unknown>): PendingToolProposal {
+  return buildWorkspaceProposalData(name, args);
 }
 
 export function enrichLocalGmailProposalArgs(
@@ -105,7 +48,7 @@ export function enrichLocalGmailProposalArgs(
   args: Record<string, unknown>,
   previewCache: Map<string, Record<string, unknown>>
 ): Record<string, unknown> {
-  if (name !== 'gmail_trash' && name !== 'gmail_delete_trash') return args;
+  if (name !== 'gmail_trash' && name !== 'gmail_delete_trash' && name !== 'gmail_archive') return args;
   const enriched = { ...args };
   const ids = Array.isArray(enriched.messageIds) ? enriched.messageIds.map(String) : [];
   const previews = ids.map((id) => previewCache.get(id)).filter((p): p is Record<string, unknown> => Boolean(p));
@@ -136,31 +79,26 @@ export async function runWorkspaceReadToolClient(
         maxIds: Math.min(100, Math.max(1, Number(args.maxResults ?? 40) || 40)),
       });
       const matchedIds = res.matchedIds ?? [];
-      const count = matchedIds.length;
-      const previews = (res.previews ?? []).slice(0, 20);
-      const previewLines = previews
-        .map((p, i) => `#${i + 1} [${p.id}] ${p.subject} | ${p.sender} | ${p.date} | ${p.snippet.slice(0, 80)}`)
-        .join('\n');
+      const previews = res.previews ?? [];
       return {
-        output: {
-          matchedCount: count,
-          matchedIds,
-          query: customFilter || categories.join(', '),
-          previews,
-        },
-        summary: previewLines
-          ? `Scanned Gmail (${count} match${count === 1 ? '' : 'es'}):\n${previewLines}`
-          : `Scanned Gmail (${count} match${count === 1 ? '' : 'es'})`,
+        output: { matchedCount: matchedIds.length, matchedIds, query: customFilter || categories.join(', '), previews },
+        summary: `Scanned Gmail (${matchedIds.length} match${matchedIds.length === 1 ? '' : 'es'})`,
       };
+    }
+
+    if (name === 'gmail_read') {
+      const res = await readGmailMessageOrThread({
+        token,
+        messageId: typeof args.messageId === 'string' ? args.messageId : undefined,
+        threadId: typeof args.threadId === 'string' ? args.threadId : undefined,
+      });
+      return { output: res, summary: `Read ${res.messages.length} Gmail message(s)` };
     }
 
     if (name === 'drive_list') {
       const res = await runGoogleDriveAction({ mode: 'list', token });
       const files = res.files ?? [];
-      return {
-        output: { files },
-        summary: `Listed ${files.length} Drive backup file(s)`,
-      };
+      return { output: { files }, summary: `Listed ${files.length} Drive backup file(s)` };
     }
 
     if (name === 'drive_read_backup') {
@@ -179,6 +117,42 @@ export async function runWorkspaceReadToolClient(
         },
         summary: `Inspected Drive backup (${b?.sessions.length ?? 0} session(s))`,
       };
+    }
+
+    if (name === 'drive_search') {
+      const files = await searchDriveFiles({
+        token,
+        query: typeof args.query === 'string' ? args.query : '',
+        maxResults: typeof args.maxResults === 'number' ? args.maxResults : 12,
+      });
+      return { output: { files }, summary: `Found ${files.length} Drive file(s)` };
+    }
+
+    if (name === 'drive_read_file') {
+      const fileId = String(args.fileId ?? '').trim();
+      if (!fileId) throw new Error('fileId is required for drive_read_file.');
+      const file = await readDriveFileContent({ token, fileId });
+      return { output: file, summary: `Read Drive file "${file.name}"` };
+    }
+
+    if (name === 'calendar_list') {
+      const events = await listCalendarEvents({
+        token,
+        timeMin: typeof args.timeMin === 'string' ? args.timeMin : undefined,
+        timeMax: typeof args.timeMax === 'string' ? args.timeMax : undefined,
+        maxResults: typeof args.maxResults === 'number' ? args.maxResults : 20,
+        query: typeof args.query === 'string' ? args.query : undefined,
+      });
+      return { output: { events }, summary: `Loaded ${events.length} calendar event(s)` };
+    }
+
+    if (name === 'tasks_list') {
+      const tasks = await listGoogleTasks({
+        token,
+        showCompleted: Boolean(args.showCompleted),
+        maxResults: typeof args.maxResults === 'number' ? args.maxResults : 30,
+      });
+      return { output: { tasks }, summary: `Loaded ${tasks.length} task(s)` };
     }
   } catch (err) {
     if (err instanceof Error && err.message === 'GOOGLE_TOKEN_EXPIRED') {

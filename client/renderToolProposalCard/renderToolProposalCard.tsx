@@ -11,7 +11,10 @@ export function RenderToolProposalCard(props: {
 
   const isWorkspaceAction =
     props.proposal.targetRuntime === 'gmail-action' ||
-    props.proposal.targetRuntime === 'drive-action';
+    props.proposal.targetRuntime === 'drive-action' ||
+    props.proposal.targetRuntime === 'calendar-action' ||
+    props.proposal.targetRuntime === 'tasks-action' ||
+    props.proposal.targetRuntime === 'mcp-action';
 
   const statusText =
     props.proposal.status === 'approved'
@@ -32,9 +35,15 @@ export function RenderToolProposalCard(props: {
       ? 'Gmail Action'
       : props.proposal.targetRuntime === 'drive-action'
         ? 'Google Drive Action'
-        : props.proposal.targetRuntime === 'node-webcontainer'
-          ? 'Node.js WebContainer'
-          : 'Worker Sandbox';
+        : props.proposal.targetRuntime === 'calendar-action'
+          ? 'Google Calendar Action'
+          : props.proposal.targetRuntime === 'tasks-action'
+            ? 'Google Tasks Action'
+            : props.proposal.targetRuntime === 'mcp-action'
+              ? 'External MCP Tool'
+              : props.proposal.targetRuntime === 'node-webcontainer'
+                ? 'Node.js WebContainer'
+                : 'Worker Sandbox';
 
   const handleApproveClick = async () => {
     if (isApproving) return;

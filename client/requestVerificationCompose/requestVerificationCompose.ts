@@ -1,9 +1,10 @@
-import type { VerifierProviderMode } from '../agentTypes/agentTypes.ts';
+import type { TraceStep, VerifierProviderMode } from '../agentTypes/agentTypes.ts';
 import { buildFirebaseAuthHeaders } from '../buildFirebaseAuthHeaders/buildFirebaseAuthHeaders.ts';
 
 export async function requestVerificationCompose(params: {
   prompt: string;
   finalDraft: string;
+  traceSteps?: TraceStep[];
   succeeded: boolean;
   attemptsUsed: number;
   maxAttempts: number;
@@ -19,6 +20,12 @@ export async function requestVerificationCompose(params: {
       body: JSON.stringify({
         prompt: params.prompt,
         finalDraft: params.finalDraft,
+        toolTrace: (params.traceSteps ?? []).map((s) => ({
+          label: s.label,
+          detail: s.detail,
+          status: s.status,
+          ...(s.rawOutput ? { rawOutput: s.rawOutput } : {}),
+        })),
         succeeded: params.succeeded,
         attemptsUsed: params.attemptsUsed,
         maxAttempts: params.maxAttempts,

@@ -1,30 +1,20 @@
+import { lazy, Suspense } from 'react';
 import type {
-  AgentSession,
-  ComputeEngineMode,
-  CustomTool,
-  ExecutionRuntimeState,
-  GoogleAccountState,
-  LocalModelPreset,
-  LocalModelPresetId,
-  LocalModelState,
-  PendingToolProposal,
-  RouterStatusInfo,
-  StorageVaultStats,
-  ThemePreference,
-  VerifierProviderMode,
-  VerifierStatusInfo,
-  VirtualFileEntry,
-  WorkspaceBackupBundle,
-  WorkspaceConfirmRequest,
-  WorkspaceTab,
+  AgentSession, ComputeEngineMode, CustomTool, ExecutionRuntimeState, GoogleAccountState,
+  LocalModelPreset, LocalModelPresetId, LocalModelState, PendingToolProposal, RouterStatusInfo,
+  StorageVaultStats, ThemePreference, VerifierProviderMode, VerifierStatusInfo,
+  VirtualFileEntry, WorkspaceBackupBundle, WorkspaceConfirmRequest, WorkspaceTab,
 } from '../agentTypes/agentTypes.ts';
+import type { RoutinesPanelState } from '../assistantSuiteTypes/assistantSuiteTypes.ts';
 import type { SupabaseSyncStatus } from '../historyTypes/historyTypes.ts';
+import type { TelegramNotificationPrefs, WeatherLocationPref } from '../notificationTypes/notificationTypes.ts';
 import { RenderConversationPane } from '../renderConversationPane/renderConversationPane.tsx';
-import { RenderDocumentsView } from '../renderDocumentsView/renderDocumentsView.tsx';
 import { RenderErrorBanner } from '../renderErrorBanner/renderErrorBanner.tsx';
-import { RenderHistoryView } from '../renderHistoryView/renderHistoryView.tsx';
-import { RenderSettingsView } from '../renderSettingsView/renderSettingsView.tsx';
-import { RenderToolsView } from '../renderToolsView/renderToolsView.tsx';
+
+const RenderDocumentsView = lazy(() => import('../renderDocumentsView/renderDocumentsView.tsx').then((m) => ({ default: m.RenderDocumentsView })));
+const RenderHistoryView = lazy(() => import('../renderHistoryView/renderHistoryView.tsx').then((m) => ({ default: m.RenderHistoryView })));
+const RenderSettingsView = lazy(() => import('../renderSettingsView/renderSettingsView.tsx').then((m) => ({ default: m.RenderSettingsView })));
+const RenderToolsView = lazy(() => import('../renderToolsView/renderToolsView.tsx').then((m) => ({ default: m.RenderToolsView })));
 
 export function RenderWorkspaceMain(props: {
   activeTab: WorkspaceTab;
@@ -48,6 +38,11 @@ export function RenderWorkspaceMain(props: {
   themePreference: ThemePreference;
   googleAccount: GoogleAccountState;
   supabaseSyncStatus: SupabaseSyncStatus;
+  routinesState: RoutinesPanelState;
+  telegramPrefs: TelegramNotificationPrefs;
+  weatherLocation: WeatherLocationPref;
+  onUpdateTelegramPrefs: (prefs: TelegramNotificationPrefs) => void;
+  onUpdateWeatherLocation: (location: WeatherLocationPref) => void;
   onSyncSupabase: () => Promise<void>;
   onResumeHistoryChat: (sessionId: string) => void;
   onFollowUpHistoryPrompt: (text: string) => void;
@@ -84,17 +79,15 @@ export function RenderWorkspaceMain(props: {
   onToggleWebSearch: () => void;
   onSendPrompt: (overridePrompt?: string) => void;
   onStopStreaming: () => void;
-  onApproveToolProposal: (
-    messageId: string,
-    proposal: PendingToolProposal,
-    editedCode: string
-  ) => void;
+  onApproveToolProposal: (messageId: string, proposal: PendingToolProposal, editedCode: string) => void;
   onRejectToolProposal: (messageId: string, proposalId: string) => void;
+  onEditPrompt: (messageId: string, content: string) => void;
+  onRegenerateReply: (messageId: string) => void;
 }) {
   return (
     <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
       <RenderErrorBanner message={props.errorMessage} onDismiss={props.onDismissError} />
-
+      <Suspense fallback={<div className="p-6 text-xs text-slate-500 dark:text-slate-400">Loading view…</div>}>
       {props.activeTab === 'settings' && (
         <RenderSettingsView
           routerStatus={props.routerStatus}
@@ -109,6 +102,10 @@ export function RenderWorkspaceMain(props: {
           googleAccount={props.googleAccount}
           vaultStats={props.vaultStats}
           supabaseSyncStatus={props.supabaseSyncStatus}
+          telegramPrefs={props.telegramPrefs}
+          weatherLocation={props.weatherLocation}
+          onUpdateTelegramPrefs={props.onUpdateTelegramPrefs}
+          onUpdateWeatherLocation={props.onUpdateWeatherLocation}
           onChangeTheme={props.onChangeTheme}
           onChangeEngineMode={props.onChangeEngineMode}
           onSelectPreset={props.onSelectPreset}
@@ -143,6 +140,7 @@ export function RenderWorkspaceMain(props: {
           runtimeState={props.runtimeState}
           virtualFiles={props.virtualFiles}
           googleAccount={props.googleAccount}
+          routinesState={props.routinesState}
           getAccessToken={props.getAccessToken}
           invalidateToken={props.invalidateToken}
           onGoogleSignIn={props.onGoogleSignIn}
@@ -190,9 +188,12 @@ export function RenderWorkspaceMain(props: {
             onStopStreaming={props.onStopStreaming}
             onApproveToolProposal={props.onApproveToolProposal}
             onRejectToolProposal={props.onRejectToolProposal}
+            onEditPrompt={props.onEditPrompt}
+            onRegenerateReply={props.onRegenerateReply}
           />
         </div>
       )}
+      </Suspense>
     </main>
   );
 }

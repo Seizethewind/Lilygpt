@@ -12,7 +12,10 @@ export type ToolExecutionRuntime =
   | 'node-webcontainer'
   | 'js-sandbox'
   | 'gmail-action'
-  | 'drive-action';
+  | 'drive-action'
+  | 'calendar-action'
+  | 'tasks-action'
+  | 'mcp-action';
 
 export interface RouterStatusInfo {
   configured: boolean;
@@ -95,6 +98,7 @@ export interface TraceStep {
   type: 'thinking' | 'search' | 'tool_call' | 'tool_result' | 'error';
   label: string;
   detail: string;
+  rawOutput?: string;
   status: 'running' | 'completed' | 'error';
   durationMs?: number;
 }

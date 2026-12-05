@@ -1,14 +1,11 @@
 import type {
-  AgentSession,
-  ChatMessage,
-  ComputeEngineMode,
-  CustomTool,
-  EpisodicExample,
-  LocalModelState,
-  VerifierProviderMode,
+  AgentSession, ChatMessage, ComputeEngineMode, CustomTool, EpisodicExample, LocalModelState, VerifierProviderMode,
 } from '../agentTypes/agentTypes.ts';
 import { captureTurnHistory } from '../captureTurnHistory/captureTurnHistory.ts';
+import { executeSlashCommand } from '../executeSlashCommand/executeSlashCommand.ts';
 import { executeWorkspaceTurn } from '../executeWorkspaceTurn/executeWorkspaceTurn.ts';
+import type { WeatherLocationPref } from '../notificationTypes/notificationTypes.ts';
+import { isSlashCommandInput } from '../parseSlashCommand/parseSlashCommand.ts';
 import { prepareTurnMemoryContext } from '../prepareTurnMemoryContext/prepareTurnMemoryContext.ts';
 import { shouldRouteToSpecialist } from '../shouldRouteToSpecialist/shouldRouteToSpecialist.ts';
 import { streamAgentReply } from '../streamAgentReply/streamAgentReply.ts';
@@ -24,6 +21,7 @@ export async function dispatchWorkspacePrompt(params: {
   verifierMode: VerifierProviderMode;
   maxVerificationRetries: number;
   modelState: LocalModelState;
+  weatherLocation?: WeatherLocationPref;
   loadModel: () => Promise<boolean>;
   localGenerateText: (
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
@@ -36,7 +34,7 @@ export async function dispatchWorkspacePrompt(params: {
   onAssistantMessageCreated: (messageId: string) => void;
   onSaveEpisodic: (example: EpisodicExample) => void;
   onHistoryRecorded?: () => void;
-}): Promise<void> {
+}): Promise<{ assistantMessage?: ChatMessage }> {
   const startedAtMs = Date.now();
   let workingSession = params.session;
   let capturedAssistantId: string | undefined;
@@ -46,19 +44,28 @@ export async function dispatchWorkspacePrompt(params: {
     workingSession = updater(workingSession);
     params.updateSession(updater);
   };
-
   const trackAssistantId = (id: string) => {
     capturedAssistantId = id;
     params.onAssistantMessageCreated(id);
   };
-
-  const recalled = await prepareTurnMemoryContext(params.text, params.episodicExamples);
-  const routing = shouldRouteToSpecialist({
-    documents: params.session.documents, webSearchEnabled: params.webSearchEnabled,
-    promptText: params.text, engineMode: params.engineMode, recentMessages: params.session.messages,
-  });
+  const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
 
   try {
+    if (isSlashCommandInput(params.text)) {
+      const slashRes = await executeSlashCommand({
+        rawText: params.text, weatherLocation: params.weatherLocation,
+        getAccessToken: params.getAccessToken, invalidateToken: params.invalidateToken,
+        updateSession: trackedUpdate,
+      });
+      trackAssistantId(slashRes.assistantMessage.id);
+      return slashRes;
+    }
+
+    const recalled = await prepareTurnMemoryContext(params.text, params.episodicExamples);
+    const routing = shouldRouteToSpecialist({
+      documents: params.session.documents, webSearchEnabled: params.webSearchEnabled,
+      promptText: params.text, engineMode: params.engineMode, recentMessages: params.session.messages, isOnline,
+    });
     if (routing.useSpecialist) {
       params.abortRef.current?.abort();
       const controller = new AbortController();
@@ -115,40 +122,30 @@ export async function dispatchWorkspacePrompt(params: {
             messages: s.messages.map((m) => {
               if (m.id !== assistantMessageId) return m;
               const exists = m.traceSteps.some((t) => t.id === step.id);
-              const nextTrace = exists
-                ? m.traceSteps.map((t) => (t.id === step.id ? step : t))
-                : [...m.traceSteps, step];
+              const nextTrace = exists ? m.traceSteps.map((t) => (t.id === step.id ? step : t)) : [...m.traceSteps, step];
               return { ...m, traceSteps: nextTrace };
             }),
           }));
         },
         onDelta: (deltaText) => {
           trackedUpdate((s) => ({
-            ...s,
-            updatedAt: new Date().toISOString(),
-            messages: s.messages.map((m) =>
-              m.id === assistantMessageId ? { ...m, content: m.content + deltaText } : m
-            ),
+            ...s, updatedAt: new Date().toISOString(),
+            messages: s.messages.map((m) => (m.id === assistantMessageId ? { ...m, content: m.content + deltaText } : m)),
           }));
         },
         onSources: (sources) => {
-          trackedUpdate((s) => ({
-            ...s,
-            messages: s.messages.map((m) => (m.id === assistantMessageId ? { ...m, sources } : m)),
-          }));
+          trackedUpdate((s) => ({ ...s, messages: s.messages.map((m) => (m.id === assistantMessageId ? { ...m, sources } : m)) }));
         },
         onProposal: (proposal) => {
           trackedUpdate((s) => ({
             ...s,
             messages: s.messages.map((m) =>
-              m.id === assistantMessageId
-                ? { ...m, pendingToolProposals: [...(m.pendingToolProposals ?? []), proposal] }
-                : m
+              m.id === assistantMessageId ? { ...m, pendingToolProposals: [...(m.pendingToolProposals ?? []), proposal] } : m
             ),
           }));
         },
       });
-      return;
+      return { assistantMessage: workingSession.messages.find((m) => m.id === capturedAssistantId) };
     }
 
     let activeGenerator = params.localGenerateText;
@@ -156,44 +153,34 @@ export async function dispatchWorkspacePrompt(params: {
     const localController = new AbortController();
     params.abortRef.current = localController;
 
-    if (params.engineMode === 'router') {
-      activeGenerator = (msgs, onToken) =>
-        streamRouterReply({ messages: msgs, signal: localController.signal, onToken });
+    const useRouterHere = params.engineMode === 'router' && isOnline;
+    if (useRouterHere) {
+      activeGenerator = (msgs, onToken) => streamRouterReply({ messages: msgs, signal: localController.signal, onToken });
     } else if (params.modelState.status !== 'ready') {
       const loaded = await params.loadModel();
-      if (!loaded) return;
+      if (!loaded) return {};
     }
 
     await executeWorkspaceTurn({
-      session: params.session,
-      text: params.text,
-      customTools: params.customTools,
-      episodicExamples: recalled.mergedEpisodic,
-      recalledContext: recalled.memoryContextText,
-      recallTrace: recalled.recallTrace,
-      verifierMode: params.verifierMode,
-      maxVerificationRetries: params.maxVerificationRetries,
-      routedVia: params.engineMode === 'router' ? 'router' : 'local',
-      signal: localController.signal,
-      getAccessToken: params.getAccessToken,
-      invalidateToken: params.invalidateToken,
-      generateText: activeGenerator,
-      updateSession: trackedUpdate,
-      onAssistantMessageCreated: trackAssistantId,
+      session: params.session, text: params.text, customTools: params.customTools,
+      episodicExamples: recalled.mergedEpisodic, recalledContext: recalled.memoryContextText,
+      recallTrace: recalled.recallTrace, verifierMode: params.verifierMode,
+      maxVerificationRetries: params.maxVerificationRetries, routedVia: useRouterHere ? 'router' : 'local',
+      signal: localController.signal, getAccessToken: params.getAccessToken,
+      invalidateToken: params.invalidateToken, generateText: activeGenerator,
+      updateSession: trackedUpdate, onAssistantMessageCreated: trackAssistantId,
       onSaveEpisodic: params.onSaveEpisodic,
     });
+    return { assistantMessage: workingSession.messages.find((m) => m.id === capturedAssistantId) };
   } catch (err) {
     turnError = err instanceof Error ? err.message : 'Agent turn failed.';
     throw err;
   } finally {
-    captureTurnHistory({
-      session: workingSession,
-      assistantMessageId: capturedAssistantId,
-      promptText: params.text,
-      startedAtMs,
-      webSearchEnabled: params.webSearchEnabled,
-      errorMessage: turnError,
-      onRecorded: params.onHistoryRecorded,
-    });
+    if (isOnline) {
+      captureTurnHistory({
+        session: workingSession, assistantMessageId: capturedAssistantId, promptText: params.text,
+        startedAtMs, webSearchEnabled: params.webSearchEnabled, errorMessage: turnError, onRecorded: params.onHistoryRecorded,
+      });
+    }
   }
 }

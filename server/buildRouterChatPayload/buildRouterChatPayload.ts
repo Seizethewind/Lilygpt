@@ -11,7 +11,7 @@ function toLowerSchema(node: unknown): unknown {
   return out;
 }
 
-export function buildRouterTools(webSearchEnabled: boolean) {
+export function buildRouterTools(webSearchEnabled: boolean, extraRouterTools: Array<Record<string, unknown>> = []) {
   const baseTools = declareAgentTools().map((fn) => ({
     type: 'function',
     function: {
@@ -20,9 +20,10 @@ export function buildRouterTools(webSearchEnabled: boolean) {
       parameters: toLowerSchema(fn.parameters),
     },
   }));
-  if (!webSearchEnabled) return baseTools;
+  const merged = [...baseTools, ...extraRouterTools];
+  if (!webSearchEnabled) return merged;
   return [
-    ...baseTools,
+    ...merged,
     {
       type: 'function',
       function: {
@@ -49,11 +50,12 @@ export function buildRouterMessages(
     webSearchEnabled
       ? 'Web search is enabled. Use the webSearch tool for current facts and cite source URLs.'
       : 'Use attached documents and Workspace tools accurately.',
-    'Use gmail_scan, drive_list, and drive_read_backup for read-only lookups; propose gmail_send, gmail_trash, gmail_delete_trash, drive_backup, and drive_delete for user approval. ' +
+    'Use gmail_scan, gmail_read, drive_list, drive_read_backup, drive_search, drive_read_file, calendar_list, tasks_list, and fetch_webpage for read-only lookups; ' +
+      'propose gmail_send, gmail_reply, gmail_draft, gmail_archive, gmail_trash, gmail_delete_trash, calendar_create, calendar_update, tasks_create, tasks_complete, drive_backup, and drive_delete for user approval. ' +
       'For deleting mail older than 30 days without mentioning Trash, scan category "old30d" and immediately propose gmail_trash (passing query "older_than:30d -in:trash" and/or messageIds). ' +
       'When Trash is mentioned, scan category "oldTrash" (default in:trash older_than:30d) and immediately propose gmail_delete_trash. ' +
       'Show up to 10 detailed highlights (Subject, From, Date, Snippet) plus the exact total matched count without truncating before tool calls.',
-    memoryContext?.trim() ? `\n\nRelevant persistent memory & past research:\n${memoryContext.trim().slice(0, 2400)}` : '',
+    memoryContext?.trim() ? `\n\nRelevant persistent memory & standing rules:\n${memoryContext.trim().slice(0, 2800)}` : '',
   ].filter(Boolean).join(' ');
 
   const out: Array<Record<string, unknown>> = [{ role: 'system', content: systemText }];

@@ -53,9 +53,28 @@ export async function captureTurnHistory(params: {
     assistantText.trim().length > 0 &&
     (params.webSearchEnabled || sources.length > 0);
 
+  const assistantIdx = assistantMsg
+    ? params.session.messages.findIndex((m) => m.id === assistantMsg.id)
+    : -1;
+  const prevMsg = assistantIdx > 0 ? params.session.messages[assistantIdx - 1] : undefined;
+  const deltaMessages = [
+    ...(prevMsg && prevMsg.role === 'user' ? [prevMsg] : []),
+    ...(assistantMsg ? [assistantMsg] : []),
+  ].map((msg) => ({
+    ...msg,
+    ...(msg.traceSteps
+      ? { traceSteps: msg.traceSteps.map(({ rawOutput: _raw, ...rest }) => rest) }
+      : {}),
+  }));
+
   try {
     await recordTurnHistory({
-      session: params.session,
+      session: {
+        ...params.session,
+        documents: [],
+        totalMessageCount: params.session.messages.length,
+        messages: deltaMessages,
+      },
       taskRun: {
         id: `run-${assistantMsg?.id ?? Date.now()}`,
         sessionId: params.session.id,

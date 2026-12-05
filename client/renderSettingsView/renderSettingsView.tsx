@@ -13,9 +13,12 @@ import type {
   WorkspaceConfirmRequest,
 } from '../agentTypes/agentTypes.ts';
 import type { SupabaseSyncStatus } from '../historyTypes/historyTypes.ts';
+import type { TelegramNotificationPrefs, WeatherLocationPref } from '../notificationTypes/notificationTypes.ts';
 import { RenderAccountSettings } from '../renderAccountSettings/renderAccountSettings.tsx';
 import { RenderEngineSettings } from '../renderEngineSettings/renderEngineSettings.tsx';
 import { RenderServerEnvSettings } from '../renderServerEnvSettings/renderServerEnvSettings.tsx';
+import { RenderStandingRulesCard } from '../renderStandingRulesCard/renderStandingRulesCard.tsx';
+import { RenderTelegramSettingsCard } from '../renderTelegramSettingsCard/renderTelegramSettingsCard.tsx';
 
 const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; iconPath: string }> = [
   { id: 'system', label: 'Auto', iconPath: 'M3 5h18v12H3z M8 21h8M12 17v4' },
@@ -36,6 +39,10 @@ export function RenderSettingsView(props: {
   googleAccount: GoogleAccountState;
   vaultStats: StorageVaultStats;
   supabaseSyncStatus: SupabaseSyncStatus;
+  telegramPrefs: TelegramNotificationPrefs;
+  weatherLocation: WeatherLocationPref;
+  onUpdateTelegramPrefs: (prefs: TelegramNotificationPrefs) => void;
+  onUpdateWeatherLocation: (location: WeatherLocationPref) => void;
   onChangeTheme: (theme: ThemePreference) => void;
   onChangeEngineMode: (mode: ComputeEngineMode) => void;
   onSelectPreset: (id: LocalModelPresetId) => void;
@@ -77,14 +84,18 @@ export function RenderSettingsView(props: {
       </header>
 
       <RenderAccountSettings
-        account={props.googleAccount}
-        vaultStats={props.vaultStats}
-        onGoogleSignIn={props.onGoogleSignIn}
-        onGoogleSignOut={props.onGoogleSignOut}
-        onToggleAlerts={props.onToggleAlerts}
-        onExportBackup={props.onExportBackup}
-        onImportBackup={props.onImportBackup}
+        account={props.googleAccount} vaultStats={props.vaultStats}
+        onGoogleSignIn={props.onGoogleSignIn} onGoogleSignOut={props.onGoogleSignOut}
+        onToggleAlerts={props.onToggleAlerts} onExportBackup={props.onExportBackup} onImportBackup={props.onImportBackup}
       />
+
+      <RenderTelegramSettingsCard
+        telegramPrefs={props.telegramPrefs} weatherLocation={props.weatherLocation}
+        onUpdateTelegramPrefs={props.onUpdateTelegramPrefs} onUpdateWeatherLocation={props.onUpdateWeatherLocation}
+        onRequestConfirm={props.onRequestConfirm}
+      />
+
+      <RenderStandingRulesCard />
 
       <div className="rounded-2xl border border-slate-200 dark:border-[#252A41] bg-white/95 dark:bg-[#11131F]/95 p-4 sm:p-5 space-y-2.5">
         <span className="block text-sm font-semibold text-slate-900 dark:text-white">Theme</span>

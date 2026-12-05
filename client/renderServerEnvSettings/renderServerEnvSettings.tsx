@@ -8,6 +8,7 @@ import type {
   ProviderId,
   ProviderPoolsData,
 } from '../providerPoolTypes/providerPoolTypes.ts';
+import { RenderInboundMcpCard } from '../renderInboundMcpCard/renderInboundMcpCard.tsx';
 import { RenderProviderPoolCard } from '../renderProviderPoolCard/renderProviderPoolCard.tsx';
 
 interface EditorState {
@@ -129,6 +130,7 @@ export function RenderServerEnvSettings(props: {
             onCancel={() => setEditor(null)}
           />
         ))}
+        <RenderInboundMcpCard onRequestConfirm={props.onRequestConfirm} />
       </div>
     </div>
   );

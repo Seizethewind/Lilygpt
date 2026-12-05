@@ -16,9 +16,10 @@ export function RenderProviderEntryForm(props: {
   const [draft, setDraft] = useState<ProviderEntryDraft>(props.initial);
   const [showKey, setShowKey] = useState(false);
   const isEditing = Boolean(props.initial.id);
+  const keyRequired = props.meta.keyRequired !== false;
   const canSave =
     draft.label.trim().length > 0 &&
-    (isEditing || draft.apiKey.trim().length > 0) &&
+    (!keyRequired || isEditing || draft.apiKey.trim().length > 0) &&
     (!props.meta.hasUrl || draft.url.trim().length > 0);
   const update = (patch: Partial<ProviderEntryDraft>) => setDraft((prev) => ({ ...prev, ...patch }));
 
@@ -36,13 +37,13 @@ export function RenderProviderEntryForm(props: {
       </div>
 
       <div className="space-y-1">
-        <label className={labelCls}>API key</label>
+        <label className={labelCls}>{props.meta.keyLabel ?? 'API key'}</label>
         <div className="relative flex items-center">
           <input
             type={showKey ? 'text' : 'password'}
             value={draft.apiKey}
             onChange={(e) => update({ apiKey: e.target.value })}
-            placeholder={isEditing ? 'Leave blank to keep the saved key' : 'Paste key'}
+            placeholder={isEditing ? 'Leave blank to keep the saved secret' : (props.meta.keyPlaceholder ?? 'Paste key')}
             autoComplete="off"
             className={`${inputCls} pr-14`}
           />
@@ -58,14 +59,14 @@ export function RenderProviderEntryForm(props: {
 
       {props.meta.hasUrl && (
         <div className="space-y-1">
-          <label className={labelCls}>URL</label>
+          <label className={labelCls}>{props.meta.urlLabel ?? 'URL'}</label>
           <input type="url" value={draft.url} onChange={(e) => update({ url: e.target.value })} placeholder={props.meta.urlPlaceholder} autoCapitalize="none" className={inputCls} />
         </div>
       )}
 
       {props.meta.hasModel && (
         <div className="space-y-1">
-          <label className={labelCls}>Model (optional)</label>
+          <label className={labelCls}>{props.meta.modelLabel ?? 'Model (optional)'}</label>
           <input type="text" value={draft.model} onChange={(e) => update({ model: e.target.value })} placeholder={props.meta.modelPlaceholder} autoCapitalize="none" className={inputCls} />
         </div>
       )}

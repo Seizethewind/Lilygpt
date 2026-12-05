@@ -44,7 +44,9 @@ interface RecordTurnBody {
 }
 
 async function persistTurnRecord(userId: string, body: RecordTurnBody): Promise<void> {
-  if (body.session) await upsertSessionsBatch(userId, [body.session]);
+  const tasks: Array<Promise<unknown>> = [];
+  const sessionTask = body.session ? upsertSessionsBatch(userId, [body.session]) : Promise.resolve(0);
+  tasks.push(sessionTask);
 
   if (body.taskRun?.promptSummary) {
     const run = body.taskRun;
@@ -53,69 +55,83 @@ async function persistTurnRecord(userId: string, body: RecordTurnBody): Promise<
     const errorDetail = run.errorDetail ? sanitizeLogText(run.errorDetail, 420) : null;
     const lesson = run.lesson ? sanitizeLogText(run.lesson, 380) : null;
 
-    await supabaseRest({
-      pathAndQuery: 'task_runs?on_conflict=id',
-      method: 'POST',
-      prefer: 'resolution=merge-duplicates,return=minimal',
-      body: {
-        id: runId, user_id: userId, session_id: run.sessionId ?? null, message_id: run.messageId ?? null,
-        prompt_summary: promptSummary, outcome: run.outcome === 'failed' ? 'failed' : 'succeeded',
-        verification_verdict: run.verificationVerdict ?? 'skipped',
-        attempts_used: Math.max(1, run.attemptsUsed ?? 1), max_attempts: Math.max(1, run.maxAttempts ?? 1),
-        provider: run.provider || 'local', model_used: run.modelUsed ?? null,
-        tool_names: Array.isArray(run.toolNames) ? run.toolNames.slice(0, 12) : [],
-        issues: Array.isArray(run.issues) ? run.issues.map((i) => sanitizeLogText(i, 220)).slice(0, 8) : [],
-        error_detail: errorDetail, lesson, duration_ms: Math.max(0, Math.round(run.durationMs ?? 0)),
-      },
-    });
-
-    if (lesson || errorDetail) {
-      const memType = run.outcome === 'failed' || run.verificationVerdict === 'error' ? 'error_avoidance' : 'verified_lesson';
+    tasks.push((async () => {
+      await sessionTask;
       const memText = [promptSummary, lesson ?? errorDetail ?? ''].filter(Boolean).join('\n');
-      const embedding = await generateGeminiEmbedding(memText);
-      await supabaseRest({
-        pathAndQuery: 'memories?on_conflict=id',
-        method: 'POST',
-        prefer: 'resolution=merge-duplicates,return=minimal',
-        body: {
-          id: `mem-${runId}`, user_id: userId, source_run_id: runId, memory_type: memType,
-          prompt: promptSummary, content: lesson ?? errorDetail ?? promptSummary, lesson,
-          tool_name: run.toolNames?.[0] ?? null, keywords: extractKeywords(memText),
-          was_correction: run.verificationVerdict === 'corrected' || run.outcome === 'failed',
-          ...(embedding ? { embedding } : {}),
-        },
-      });
-    }
+      const embeddingPromise = lesson || errorDetail ? generateGeminiEmbedding(memText) : Promise.resolve(null);
+      const [embedding] = await Promise.all([
+        embeddingPromise,
+        supabaseRest({
+          pathAndQuery: 'task_runs?on_conflict=id',
+          method: 'POST',
+          prefer: 'resolution=merge-duplicates,return=minimal',
+          body: {
+            id: runId, user_id: userId, session_id: run.sessionId ?? null, message_id: run.messageId ?? null,
+            prompt_summary: promptSummary, outcome: run.outcome === 'failed' ? 'failed' : 'succeeded',
+            verification_verdict: run.verificationVerdict ?? 'skipped',
+            attempts_used: Math.max(1, run.attemptsUsed ?? 1), max_attempts: Math.max(1, run.maxAttempts ?? 1),
+            provider: run.provider || 'local', model_used: run.modelUsed ?? null,
+            tool_names: Array.isArray(run.toolNames) ? run.toolNames.slice(0, 12) : [],
+            issues: Array.isArray(run.issues) ? run.issues.map((i) => sanitizeLogText(i, 220)).slice(0, 8) : [],
+            error_detail: errorDetail, lesson, duration_ms: Math.max(0, Math.round(run.durationMs ?? 0)),
+          },
+        }),
+      ]);
+
+      if (lesson || errorDetail) {
+        const memType = run.outcome === 'failed' || run.verificationVerdict === 'error' ? 'error_avoidance' : 'verified_lesson';
+        await supabaseRest({
+          pathAndQuery: 'memories?on_conflict=id',
+          method: 'POST',
+          prefer: 'resolution=merge-duplicates,return=minimal',
+          body: {
+            id: `mem-${runId}`, user_id: userId, source_run_id: runId, memory_type: memType,
+            prompt: promptSummary, content: lesson ?? errorDetail ?? promptSummary, lesson,
+            tool_name: run.toolNames?.[0] ?? null, keywords: extractKeywords(memText),
+            was_correction: run.verificationVerdict === 'corrected' || run.outcome === 'failed',
+            ...(embedding ? { embedding } : {}),
+          },
+        });
+      }
+    })());
   }
 
   if (body.research?.query && body.research?.summary) {
     const resId = body.research.id || `res-${Date.now()}`;
     const query = sanitizeLogText(body.research.query, 320);
     const summary = sanitizeLogText(body.research.summary, 1400);
-    const embedding = await generateGeminiEmbedding(`${query}\n${summary}`);
-    await supabaseRest({
-      pathAndQuery: 'research_entries?on_conflict=id',
-      method: 'POST',
-      prefer: 'resolution=merge-duplicates,return=minimal',
-      body: {
-        id: resId, user_id: userId, session_id: body.research.sessionId ?? null,
-        query, summary, provider: body.research.provider || 'gemini',
-        sources: Array.isArray(body.research.sources) ? body.research.sources.slice(0, 20) : [],
-        ...(embedding ? { embedding } : {}),
-      },
-    });
+    const researchSessionId = body.research.sessionId ?? null;
+    const researchProvider = body.research.provider || 'gemini';
+    const researchSources = Array.isArray(body.research.sources) ? body.research.sources.slice(0, 20) : [];
+
+    tasks.push((async () => {
+      const [embedding] = await Promise.all([generateGeminiEmbedding(`${query}\n${summary}`), sessionTask]);
+      await supabaseRest({
+        pathAndQuery: 'research_entries?on_conflict=id',
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=minimal',
+        body: {
+          id: resId, user_id: userId, session_id: researchSessionId,
+          query, summary, provider: researchProvider, sources: researchSources,
+          ...(embedding ? { embedding } : {}),
+        },
+      });
+    })());
   }
 
-  for (const item of (body.urls ?? []).slice(0, 20)) {
+  const urlOps = (body.urls ?? []).slice(0, 20).map((item) => {
     const normalized = normalizeUrlEntry(item.url);
-    if (!normalized) continue;
-    await supabaseRpc('upsert_url_history', {
+    if (!normalized) return null;
+    return supabaseRpc('upsert_url_history', {
       p_id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       p_user_id: userId, p_normalized_url: normalized.normalizedUrl, p_display_url: normalized.displayUrl,
       p_title: sanitizeLogText(item.title || normalized.domain, 160), p_domain: normalized.domain,
       p_source_type: item.sourceType ?? 'web_search',
     });
-  }
+  }).filter((op): op is Promise<unknown> => Boolean(op));
+  tasks.push(...urlOps);
+
+  await Promise.all(tasks);
 }
 
 export async function handleHistoryRecordsRequest(req: Request, res: Response): Promise<void> {

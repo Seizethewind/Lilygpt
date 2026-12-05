@@ -1,4 +1,4 @@
-export type ProviderId = 'router' | 'verifier' | 'gemini';
+export type ProviderId = 'router' | 'verifier' | 'gemini' | 'mcp';
 
 export interface ProviderEntryView {
   id: string;

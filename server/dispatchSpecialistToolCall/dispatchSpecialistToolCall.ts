@@ -1,5 +1,8 @@
+import { describeWorkspaceProposal, resolveProposalRuntime } from '../describeWorkspaceProposal/describeWorkspaceProposal.ts';
 import { executeAgentTool } from '../executeAgentTool/executeAgentTool.ts';
 import { executeWorkspaceReadTool } from '../executeWorkspaceReadTool/executeWorkspaceReadTool.ts';
+import { fetchWebPageTool } from '../fetchWebPageTool/fetchWebPageTool.ts';
+import { type ActiveMcpRegistry, executeBoundMcpTool } from '../mcpAgentBridge/mcpAgentBridge.ts';
 import { searchWebWithGemini } from '../searchWebWithGemini/searchWebWithGemini.ts';
 import type {
   ServerAttachedDocument,
@@ -7,35 +10,30 @@ import type {
   ServerWorkspaceProposal,
 } from '../serverTypes/serverTypes.ts';
 
-const PROPOSAL_TOOLS = new Set(['gmail_send', 'gmail_trash', 'gmail_delete_trash', 'drive_backup', 'drive_delete']);
-const READ_WORKSPACE_TOOLS = new Set(['gmail_scan', 'drive_list', 'drive_read_backup']);
-
-function describeProposal(toolName: string, args: Record<string, unknown>): string {
-  const count =
-    typeof args.matchedCount === 'number'
-      ? args.matchedCount
-      : Array.isArray(args.messageIds)
-        ? args.messageIds.length
-        : 0;
-
-  if (toolName === 'gmail_send') {
-    return `Send email to ${String(args.to ?? 'recipient')} — "${String(args.subject ?? '(No subject)')}"`;
-  }
-  if (toolName === 'gmail_trash') {
-    return count > 0 ? `Move ${count} Gmail message(s) to Trash` : 'Move matching Gmail messages to Trash';
-  }
-  if (toolName === 'gmail_delete_trash') {
-    return count > 0
-      ? `Permanently delete ${count} Gmail Trash message(s) (irreversible)`
-      : 'Permanently delete matching Gmail Trash messages (irreversible)';
-  }
-  if (toolName === 'drive_backup') {
-    return args.overwriteFileId
-      ? `Overwrite Google Drive backup (${String(args.overwriteFileId)})`
-      : 'Save new workspace backup to Google Drive Lilygpt folder';
-  }
-  return `Delete Google Drive backup ${String(args.fileName ?? args.fileId ?? '')}`.trim();
-}
+const PROPOSAL_TOOLS = new Set([
+  'gmail_send',
+  'gmail_reply',
+  'gmail_draft',
+  'gmail_archive',
+  'gmail_trash',
+  'gmail_delete_trash',
+  'drive_backup',
+  'drive_delete',
+  'calendar_create',
+  'calendar_update',
+  'tasks_create',
+  'tasks_complete',
+]);
+const READ_WORKSPACE_TOOLS = new Set([
+  'gmail_scan',
+  'gmail_read',
+  'drive_list',
+  'drive_read_backup',
+  'drive_search',
+  'drive_read_file',
+  'calendar_list',
+  'tasks_list',
+]);
 
 async function enrichGmailDeleteArgs(params: {
   toolName: string;
@@ -104,6 +102,7 @@ export async function dispatchSpecialistToolCall(params: {
   documents: ServerAttachedDocument[];
   googleAccessToken?: string;
   previewCache?: Map<string, Record<string, unknown>>;
+  mcpRegistry?: ActiveMcpRegistry;
   onProposal: (proposal: ServerWorkspaceProposal) => void;
   onSources?: (sources: ServerGroundingSource[]) => void;
 }): Promise<{ output: Record<string, unknown>; summary: string }> {
@@ -119,9 +118,15 @@ export async function dispatchSpecialistToolCall(params: {
     };
   }
 
+  if (toolName === 'fetch_webpage') {
+    const res = await fetchWebPageTool(String(args.url ?? ''));
+    if (res.source && params.onSources) params.onSources([res.source]);
+    return { output: res.output, summary: res.summary };
+  }
+
   if (PROPOSAL_TOOLS.has(toolName)) {
     let finalArgs = args;
-    if (toolName === 'gmail_trash' || toolName === 'gmail_delete_trash') {
+    if (toolName === 'gmail_trash' || toolName === 'gmail_delete_trash' || toolName === 'gmail_archive') {
       const res = await enrichGmailDeleteArgs({
         toolName,
         args,
@@ -130,7 +135,7 @@ export async function dispatchSpecialistToolCall(params: {
       });
       if (res.emptyMatch) {
         return {
-          output: { status: 'no_matches', message: 'No matching Gmail messages were found to delete.' },
+          output: { status: 'no_matches', message: 'No matching Gmail messages were found.' },
           summary: 'No matching Gmail messages found',
         };
       }
@@ -139,8 +144,8 @@ export async function dispatchSpecialistToolCall(params: {
 
     const proposal: ServerWorkspaceProposal = {
       toolName: toolName as ServerWorkspaceProposal['toolName'],
-      targetRuntime: toolName.startsWith('gmail_') ? 'gmail-action' : 'drive-action',
-      description: describeProposal(toolName, finalArgs),
+      targetRuntime: resolveProposalRuntime(toolName),
+      description: describeWorkspaceProposal(toolName, finalArgs),
       args: finalArgs,
     };
     params.onProposal(proposal);
@@ -150,7 +155,7 @@ export async function dispatchSpecialistToolCall(params: {
         toolName,
         description: proposal.description,
         matchedCount: finalArgs.matchedCount,
-        instruction: 'An approval card with detailed previews is shown to the user. Summarize the matched emails clearly (Subject, From, Date, Snippet) and tell them to review and click Approve & Run.',
+        instruction: 'An approval card with details is shown to the user. Summarize clearly and instruct them to review and click Approve & Run.',
       },
       summary: `Queued approval card: ${proposal.description}`,
     };
@@ -170,6 +175,16 @@ export async function dispatchSpecialistToolCall(params: {
       }
     }
     return res;
+  }
+
+  if (params.mcpRegistry) {
+    const mcpResult = await executeBoundMcpTool({
+      registry: params.mcpRegistry,
+      toolName,
+      args,
+      onProposal: params.onProposal,
+    });
+    if (mcpResult) return mcpResult;
   }
 
   return executeAgentTool(toolName, args, params.documents);

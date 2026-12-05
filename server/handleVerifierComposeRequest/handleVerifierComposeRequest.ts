@@ -19,6 +19,7 @@ export async function handleVerifierComposeRequest(req: Request, res: Response):
   const payload: VerifierComposeRequest = {
     prompt,
     finalDraft,
+    toolTrace: Array.isArray(body.toolTrace) ? body.toolTrace : [],
     succeeded: Boolean(body.succeeded),
     attemptsUsed: Math.max(1, Number(body.attemptsUsed ?? 1) || 1),
     maxAttempts: Math.min(10, Math.max(1, Number(body.maxAttempts ?? 10) || 10)),

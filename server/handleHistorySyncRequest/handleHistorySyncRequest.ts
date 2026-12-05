@@ -97,11 +97,10 @@ export async function handleHistorySyncRequest(req: Request, res: Response): Pro
         sessions?: IncomingSyncSession[];
         episodicExamples?: IncomingSyncEpisodic[];
       };
-      const syncedSessions = await upsertSessionsBatch(user.uid, Array.isArray(body.sessions) ? body.sessions : []);
-      const syncedMemories = await syncEpisodicBatch(
-        user.uid,
-        Array.isArray(body.episodicExamples) ? body.episodicExamples : []
-      );
+      const [syncedSessions, syncedMemories] = await Promise.all([
+        upsertSessionsBatch(user.uid, Array.isArray(body.sessions) ? body.sessions : []),
+        syncEpisodicBatch(user.uid, Array.isArray(body.episodicExamples) ? body.episodicExamples : []),
+      ]);
       const sessions = await fetchUserCloudSessions(user.uid);
       res.json({ configured: true, syncedSessions, syncedMemories, sessions });
       return;

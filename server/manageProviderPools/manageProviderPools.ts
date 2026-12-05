@@ -21,6 +21,7 @@ function effectiveEntries(provider: ProviderId): ProviderEntry[] {
 }
 
 function maskKey(key: string): string {
+  if (!key) return 'No token';
   return key.length > 4 ? `••••${key.slice(-4)}` : '••••';
 }
 

@@ -1,3 +1,6 @@
+import { executeExtendedReadTools } from '../executeExtendedReadTools/executeExtendedReadTools.ts';
+import { fetchGmailMetadataBatch } from '../fetchGmailMetadataBatch/fetchGmailMetadataBatch.ts';
+
 const GMAIL_API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const APP_FOLDER_NAME = 'Lilygpt';
@@ -55,32 +58,12 @@ async function scanGmail(args: Record<string, unknown>, token: string) {
   const refs = Array.isArray(listData.messages) ? (listData.messages as Array<{ id: string }>) : [];
   const matchedIds = refs.map((r) => r.id);
 
-  const previews = await Promise.all(
-    refs.slice(0, 20).map(async (ref) => {
-      const msg = await googleGet(
-        `${GMAIL_API}/messages/${encodeURIComponent(ref.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
-        token
-      );
-      const headers = Array.isArray((msg.payload as { headers?: unknown[] } | undefined)?.headers)
-        ? ((msg.payload as { headers: Array<{ name: string; value: string }> }).headers)
-        : [];
-      const findHeader = (name: string) =>
-        headers.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value ?? '';
-      const from = findHeader('From') || 'Unknown sender';
-      return {
-        id: String(msg.id ?? ref.id),
-        from,
-        sender: from,
-        subject: findHeader('Subject') || '(No subject)',
-        date: findHeader('Date'),
-        snippet: String(msg.snippet ?? '').slice(0, 220),
-      };
-    })
-  );
+  const previewIds = matchedIds.slice(0, 40);
+  const previews = await fetchGmailMetadataBatch(previewIds, token, googleGet);
 
   return {
     output: { query, totalMatched: matchedIds.length, matchedIds, previews },
-    summary: `Scanned Gmail (${matchedIds.length} match${matchedIds.length === 1 ? '' : 'es'})`,
+    summary: `Scanned Gmail (${matchedIds.length} match${matchedIds.length === 1 ? '' : 'es'}, ${previews.length} preview${previews.length === 1 ? '' : 's'})`,
   };
 }
 
@@ -137,5 +120,7 @@ export async function executeWorkspaceReadTool(
   if (name === 'gmail_scan') return scanGmail(args, token);
   if (name === 'drive_list') return listDriveBackups(token);
   if (name === 'drive_read_backup') return readDriveBackup(args, token);
+  const extended = await executeExtendedReadTools(name, args, token, googleGet);
+  if (extended) return extended;
   throw new Error(`Unsupported read-only workspace tool: ${name}`);
 }

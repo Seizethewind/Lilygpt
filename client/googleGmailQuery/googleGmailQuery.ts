@@ -77,3 +77,45 @@ export async function listGmailMessageIds(params: {
 
   return matchedIds;
 }
+
+export async function listOldestGmailMessageIds(params: {
+  token: string;
+  query: string;
+  includeSpamTrash: boolean;
+  maxIds: number;
+  maxPages?: number;
+}): Promise<{ ids: string[]; truncated: boolean; scannedCount: number }> {
+  const allIds: string[] = [];
+  const maxPages = Math.min(30, Math.max(1, params.maxPages ?? 20));
+  let pageToken: string | undefined;
+  let pagesFetched = 0;
+
+  while (pagesFetched < maxPages) {
+    const searchParams = new URLSearchParams({
+      q: params.query,
+      maxResults: '500',
+      includeSpamTrash: String(params.includeSpamTrash),
+    });
+    if (pageToken) searchParams.set('pageToken', pageToken);
+    const listRes = await gmailFetch(`/messages?${searchParams.toString()}`, params.token);
+    const data = (await listRes.json()) as {
+      messages?: Array<{ id: string; threadId: string }>;
+      nextPageToken?: string;
+    };
+    for (const m of data.messages ?? []) allIds.push(m.id);
+    pagesFetched += 1;
+    if (!data.nextPageToken || !(data.messages?.length)) {
+      pageToken = undefined;
+      break;
+    }
+    pageToken = data.nextPageToken;
+  }
+
+  const limit = Math.max(1, params.maxIds);
+  const oldestTail = allIds.slice(-limit).reverse();
+  return {
+    ids: oldestTail,
+    truncated: Boolean(pageToken),
+    scannedCount: allIds.length,
+  };
+}

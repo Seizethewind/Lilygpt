@@ -4,13 +4,17 @@ import { createServer as createViteServer } from 'vite';
 import { handleAgentChatRequest } from '../handleAgentChatRequest/handleAgentChatRequest.ts';
 import { handleHistoryRecordsRequest } from '../handleHistoryRecordsRequest/handleHistoryRecordsRequest.ts';
 import { handleHistorySyncRequest } from '../handleHistorySyncRequest/handleHistorySyncRequest.ts';
+import { handleMcpProxyRequest } from '../handleMcpProxyRequest/handleMcpProxyRequest.ts';
+import { handleMcpServerRequest } from '../handleMcpServerRequest/handleMcpServerRequest.ts';
 import { handleMemoryRecallRequest } from '../handleMemoryRecallRequest/handleMemoryRecallRequest.ts';
 import { handleRouterChatRequest } from '../handleRouterChatRequest/handleRouterChatRequest.ts';
 import { handleRouterStatusRequest } from '../handleRouterStatusRequest/handleRouterStatusRequest.ts';
 import { handleServerEnvRequest } from '../handleServerEnvRequest/handleServerEnvRequest.ts';
+import { handleTelegramNotificationRequest } from '../handleTelegramNotificationRequest/handleTelegramNotificationRequest.ts';
 import { handleVerifierCheckRequest } from '../handleVerifierCheckRequest/handleVerifierCheckRequest.ts';
 import { handleVerifierComposeRequest } from '../handleVerifierComposeRequest/handleVerifierComposeRequest.ts';
 import { handleVerifierStatusRequest } from '../handleVerifierStatusRequest/handleVerifierStatusRequest.ts';
+import { handleWeatherForecastRequest } from '../handleWeatherForecastRequest/handleWeatherForecastRequest.ts';
 import { syncProviderPools } from '../syncProviderPools/syncProviderPools.ts';
 
 export async function startServer(): Promise<void> {
@@ -35,6 +39,8 @@ export async function startServer(): Promise<void> {
     res.json({ status: 'ok' });
   });
 
+  app.all('/mcp', handleMcpServerRequest);
+  app.all('/api/mcp/:action', handleMcpProxyRequest);
   app.get('/api/env', handleServerEnvRequest);
   app.post('/api/env', handleServerEnvRequest);
   app.delete('/api/env/:provider/:id', handleServerEnvRequest);
@@ -55,6 +61,10 @@ export async function startServer(): Promise<void> {
   app.post('/api/memory/recall', handleMemoryRecallRequest);
   app.post('/api/memory/store', handleMemoryRecallRequest);
   app.delete('/api/memory', handleMemoryRecallRequest);
+  app.get('/api/notifications/telegram/:action', handleTelegramNotificationRequest);
+  app.post('/api/notifications/telegram/:action', handleTelegramNotificationRequest);
+  app.delete('/api/notifications/telegram', handleTelegramNotificationRequest);
+  app.post('/api/weather/forecast', handleWeatherForecastRequest);
 
   const isProduction = process.env.NODE_ENV === 'production';
 

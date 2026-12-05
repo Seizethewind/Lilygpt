@@ -6,15 +6,18 @@ import type {
   VirtualFileEntry,
   WorkspaceConfirmRequest,
 } from '../agentTypes/agentTypes.ts';
+import type { RoutinesPanelState } from '../assistantSuiteTypes/assistantSuiteTypes.ts';
 import { executeHybridTool } from '../executeHybridTool/executeHybridTool.ts';
 import { formatByteSize } from '../formatByteSize/formatByteSize.ts';
+import { RenderCalendarTasksPanel } from '../renderCalendarTasksPanel/renderCalendarTasksPanel.tsx';
 import { RenderGmailPanel } from '../renderGmailPanel/renderGmailPanel.tsx';
+import { RenderRoutinesPanel } from '../renderRoutinesPanel/renderRoutinesPanel.tsx';
 import { RenderToolEditorCard } from '../renderToolEditorCard/renderToolEditorCard.tsx';
 
 const BUILTIN_TOOLS = [
   { name: 'Math', iconPath: 'M4 4h16v16H4z M8 10h8M8 14h8' },
   { name: 'Files', iconPath: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z' },
-  { name: 'Checklist', iconPath: 'M9 11l3 3L22 4 M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11' },
+  { name: 'Agenda', iconPath: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z' },
   { name: 'Gmail AI', iconPath: 'M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z M22 6l-10 7L2 6' },
   { name: 'Drive AI', iconPath: 'M12 2L2 19h20L12 2z' },
 ];
@@ -24,6 +27,7 @@ export function RenderToolsView(props: {
   runtimeState: ExecutionRuntimeState;
   virtualFiles: VirtualFileEntry[];
   googleAccount: GoogleAccountState;
+  routinesState: RoutinesPanelState;
   getAccessToken: () => string | null;
   invalidateToken: () => void;
   onGoogleSignIn: () => Promise<string | null>;
@@ -89,6 +93,26 @@ export function RenderToolsView(props: {
         ))}
       </div>
 
+      <RenderCalendarTasksPanel
+        account={props.googleAccount}
+        getAccessToken={props.getAccessToken}
+        invalidateToken={props.invalidateToken}
+        onGoogleSignIn={props.onGoogleSignIn}
+        onRequestConfirm={props.onRequestConfirm}
+      />
+
+      <RenderRoutinesPanel
+        routines={props.routinesState.routines}
+        runningId={props.routinesState.runningId}
+        errorText={props.routinesState.routineError}
+        onToggleRoutine={props.routinesState.toggleRoutine}
+        onToggleDigestEmail={props.routinesState.toggleDigestEmail}
+        onToggleDigestTelegram={props.routinesState.toggleDigestTelegram}
+        onRunRoutine={(r) => { void props.routinesState.executeRoutine(r); }}
+        onAddRoutine={props.routinesState.addCustomRoutine}
+        onDeleteRoutine={props.routinesState.deleteRoutine}
+      />
+
       <RenderGmailPanel
         account={props.googleAccount}
         getAccessToken={props.getAccessToken}
@@ -124,36 +148,20 @@ export function RenderToolsView(props: {
           {props.customTools.map((tool) => (
             <div key={tool.id} className="p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
-                <span className="truncate font-mono text-xs font-semibold text-slate-900 dark:text-white">
-                  {tool.name}
-                </span>
+                <span className="truncate font-mono text-xs font-semibold text-slate-900 dark:text-white">{tool.name}</span>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => props.onToggleTool(tool.id)}
-                    className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#181B2C] px-2.5 text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
-                  >
+                  <button type="button" onClick={() => props.onToggleTool(tool.id)} className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#181B2C] px-2.5 text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">
                     {tool.enabled ? 'On' : 'Off'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => runSavedToolTest(tool)}
-                    className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#181B2C] px-2.5 text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0"
-                  >
+                  <button type="button" onClick={() => runSavedToolTest(tool)} className="min-h-[36px] rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#181B2C] px-2.5 text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0">
                     Test
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => props.onDeleteTool(tool.id)}
-                    className="min-h-[36px] px-2 text-xs text-red-600 dark:text-red-400 hover:underline whitespace-nowrap shrink-0"
-                  >
+                  <button type="button" onClick={() => props.onDeleteTool(tool.id)} className="min-h-[36px] px-2 text-xs text-red-600 dark:text-red-400 hover:underline whitespace-nowrap shrink-0">
                     Delete
                   </button>
                 </div>
               </div>
-              <pre className="max-h-28 overflow-auto rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#0B0D16] p-2.5 font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                {tool.code}
-              </pre>
+              <pre className="max-h-28 overflow-auto rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#0B0D16] p-2.5 font-mono text-[11px] text-slate-800 dark:text-slate-200">{tool.code}</pre>
             </div>
           ))}
         </div>
@@ -167,9 +175,7 @@ export function RenderToolsView(props: {
                 <span className="font-mono font-medium text-slate-900 dark:text-slate-100">{file.path}</span>
                 <span className="text-slate-500 dark:text-slate-400 tabular-nums">{formatByteSize(file.sizeBytes)}</span>
               </div>
-              <pre className="max-h-24 overflow-auto rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#0B0D16] p-2 font-mono text-[11px] text-slate-700 dark:text-slate-200">
-                {file.content}
-              </pre>
+              <pre className="max-h-24 overflow-auto rounded-lg border border-slate-200 dark:border-[#252A41] bg-slate-50 dark:bg-[#0B0D16] p-2 font-mono text-[11px] text-slate-700 dark:text-slate-200">{file.content}</pre>
             </div>
           ))}
         </div>

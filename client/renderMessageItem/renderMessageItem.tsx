@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { ChatMessage, PendingToolProposal } from '../agentTypes/agentTypes.ts';
 import { formatTimestamp } from '../formatTimestamp/formatTimestamp.ts';
+import { RenderMessageActions } from '../renderMessageActions/renderMessageActions.tsx';
 import { RenderMessageProse } from '../renderMessageProse/renderMessageProse.tsx';
 import { RenderToolProposalCard } from '../renderToolProposalCard/renderToolProposalCard.tsx';
 
@@ -12,16 +13,15 @@ function formatRouteLabel(routedVia?: ChatMessage['routedVia']): string | null {
   return null;
 }
 
-export function RenderMessageItem(props: {
-  message: ChatMessage;
-  isStreaming: boolean;
-  onApproveToolProposal: (
-    messageId: string,
-    proposal: PendingToolProposal,
-    editedCode: string
-  ) => void;
-  onRejectToolProposal: (messageId: string, proposalId: string) => void;
-}) {
+export const RenderMessageItem = memo(
+  function RenderMessageItem(props: {
+    message: ChatMessage;
+    isStreaming: boolean;
+    onApproveToolProposal: (messageId: string, proposal: PendingToolProposal, editedCode: string) => void;
+    onRejectToolProposal: (messageId: string, proposalId: string) => void;
+    onEditPrompt?: (messageId: string, content: string) => void;
+    onRegenerateReply?: (messageId: string) => void;
+  }) {
   const [showLocalDraft, setShowLocalDraft] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const isUser = props.message.role === 'user';
@@ -65,24 +65,15 @@ export function RenderMessageItem(props: {
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-slate-900 dark:text-slate-100">
-            {isUser ? 'You' : 'Lilygpt'}
-          </span>
-          {!isUser && routeLabel && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{routeLabel}</span>
-            </>
-          )}
+          <span className="font-semibold text-slate-900 dark:text-slate-100">{isUser ? 'You' : 'Lilygpt'}</span>
+          {!isUser && routeLabel && <><span aria-hidden="true">·</span><span>{routeLabel}</span></>}
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">{formatTimestamp(props.message.createdAt)}</span>
           {!isUser && props.message.traceSteps.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
               <button
-                type="button"
-                aria-expanded={showSteps}
-                onClick={() => setShowSteps((prev) => !prev)}
+                type="button" aria-expanded={showSteps} onClick={() => setShowSteps((prev) => !prev)}
                 className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0 tabular-nums"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
@@ -92,12 +83,7 @@ export function RenderMessageItem(props: {
               </button>
             </>
           )}
-          {badgeText && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className={`font-medium tabular-nums ${badgeColor}`}>{badgeText}</span>
-            </>
-          )}
+          {badgeText && <><span aria-hidden="true">·</span><span className={`font-medium tabular-nums ${badgeColor}`}>{badgeText}</span></>}
         </div>
 
         {props.isStreaming && !isUser && (
@@ -112,16 +98,10 @@ export function RenderMessageItem(props: {
           {props.message.traceSteps.map((step, idx) => (
             <div key={`${step.id}-${idx}`} className="py-2 space-y-0.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">
-                  {idx + 1}. {step.label}
-                </span>
-                {typeof step.durationMs === 'number' && (
-                  <span className="font-mono text-[11px] text-slate-500 tabular-nums">{step.durationMs}ms</span>
-                )}
+                <span className="font-medium text-slate-900 dark:text-slate-100 tabular-nums">{idx + 1}. {step.label}</span>
+                {typeof step.durationMs === 'number' && <span className="font-mono text-[11px] text-slate-500 tabular-nums">{step.durationMs}ms</span>}
               </div>
-              <p className="font-mono text-[11px] text-slate-600 dark:text-slate-300 break-words">
-                {step.detail}
-              </p>
+              <p className="font-mono text-[11px] text-slate-600 dark:text-slate-300 break-words">{step.detail}</p>
             </div>
           ))}
         </div>
@@ -172,9 +152,7 @@ export function RenderMessageItem(props: {
         <RenderToolProposalCard
           key={proposal.id}
           proposal={proposal}
-          onApprove={(prop, code) =>
-            props.onApproveToolProposal(props.message.id, prop, code)
-          }
+          onApprove={(prop, code) => props.onApproveToolProposal(props.message.id, prop, code)}
           onReject={(propId) => props.onRejectToolProposal(props.message.id, propId)}
         />
       ))}
@@ -183,10 +161,7 @@ export function RenderMessageItem(props: {
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 border-t border-slate-100 dark:border-[#252A41] pt-2.5 text-xs">
           {props.message.sources.map((source, idx) => (
             <a
-              key={source.url}
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer"
+              key={source.url} href={source.url} target="_blank" rel="noopener noreferrer"
               className="text-slate-600 dark:text-slate-300 underline decoration-slate-300 dark:decoration-slate-700 underline-offset-2 hover:text-indigo-600 dark:hover:text-indigo-400"
             >
               {idx + 1}. {source.title}
@@ -194,6 +169,13 @@ export function RenderMessageItem(props: {
           ))}
         </div>
       )}
+
+      <RenderMessageActions
+        message={props.message} isStreaming={props.isStreaming}
+        onEditPrompt={props.onEditPrompt} onRegenerateReply={props.onRegenerateReply}
+      />
     </article>
   );
-}
+  },
+  (prev, next) => prev.message === next.message && prev.isStreaming === next.isStreaming
+);

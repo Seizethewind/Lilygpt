@@ -19,6 +19,23 @@ async function hashIdToken(idToken: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function readJwtCacheExpiryMs(idToken: string): number {
+  const now = Date.now();
+  const maxUntil = now + 300_000;
+  try {
+    const payloadPart = idToken.split('.')[1];
+    if (!payloadPart) return now + 60_000;
+    const padded = payloadPart.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(payloadPart.length / 4) * 4, '=');
+    const decoded = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof decoded.exp === 'number' && decoded.exp * 1000 > now + 15_000) {
+      return Math.min(decoded.exp * 1000 - 10_000, maxUntil);
+    }
+  } catch {
+    // Fallback to conservative 60s TTL if JWT payload cannot be decoded.
+  }
+  return now + 60_000;
+}
+
 export async function verifyFirebaseIdToken(
   authHeader: string | undefined
 ): Promise<{ uid: string; email: string | null }> {
@@ -31,8 +48,11 @@ export async function verifyFirebaseIdToken(
   const tokenHash = await hashIdToken(idToken);
   const cached = tokenCache.get(tokenHash);
   if (cached && cached.expiresAt > Date.now()) {
+    tokenCache.delete(tokenHash);
+    tokenCache.set(tokenHash, cached);
     return { uid: cached.uid, email: cached.email };
   }
+  if (cached) tokenCache.delete(tokenHash);
 
   const apiKey = readFirebaseApiKey();
   const response = await fetch(
@@ -56,11 +76,14 @@ export async function verifyFirebaseIdToken(
     throw new Error('Unauthorized account.');
   }
 
-  if (tokenCache.size >= 100) tokenCache.clear();
+  if (tokenCache.size >= 250) {
+    const oldestKey = tokenCache.keys().next().value;
+    if (oldestKey) tokenCache.delete(oldestKey);
+  }
   tokenCache.set(tokenHash, {
     uid: user.localId,
     email: user.email ?? null,
-    expiresAt: Date.now() + 60_000,
+    expiresAt: readJwtCacheExpiryMs(idToken),
   });
 
   return { uid: user.localId, email: user.email ?? null };

@@ -83,7 +83,7 @@ export interface SupabaseSyncStatus {
 }
 
 export interface TurnRecordPayload {
-  session?: AgentSession;
+  session?: AgentSession & { totalMessageCount?: number };
   taskRun?: {
     id?: string;
     sessionId?: string;
